@@ -1,0 +1,4 @@
+Protokół drukarki opracowany na podstawie:
+  github.com/Dilaaw/fichero-desktop (MIT, (c) 2026 Dilaaw)
+  github.com/gueritta/fichero-protocol-re (opis protokołu)
+PDF.js (Apache 2.0), qrcode-generator (MIT, Kazuhiko Arase), krój Onest (SIL OFL 1.1).

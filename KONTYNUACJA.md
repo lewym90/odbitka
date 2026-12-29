@@ -1,0 +1,12 @@
+# Notatki do dalszej pracy
+
+- `printer.js` – sterownik Bluetooth. Głowica ma 1648 punktów (206 bajtów na wiersz). **Szerszy obraz zawiesza drukarkę.**
+- `imaging.js` – czerń i biel, wykrywanie etykiet na kartce, wiersze dla głowicy, linijka do wyrównania.
+- `app.js` – ekran, narzędzia, drukowanie. `sw.js` – praca bez internetu (po zmianie plików w `vendor` podnieś numer `V`).
+- Rodzaj papieru w drukarce: 1 ciągła rolka, 2 naklejki z przerwami, 3 kartki lub składanka.
+- Protokół: github.com/gueritta/fichero-protocol-re oraz github.com/Dilaaw/fichero-desktop (MIT).
+- Testy z udawaną drukarką są w `testy/`. Zakładają układ folderów `app/` i `test/`.
+
+## Stan na 30.12.2026
+- Sprawdzone tylko na udawanej drukarce. Do sprawdzenia na prawdziwej: wysuw naklejek (rodzaj 2), wyrównanie do papieru, druk z iPhone'a przez beacio.
+- iPhone: ikona na ekranie musi być dodana z wyłączonym „Otwórz jako aplikację internetową”, inaczej nie ma Bluetooth.

@@ -1,0 +1,44 @@
+import subprocess,time,sys,json
+from playwright.sync_api import sync_playwright
+from PIL import Image
+srv=subprocess.Popen(['python3','-m','http.server','8123','-d','app'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL); time.sleep(1)
+mock=open('test/mock.js').read(); errs=[]
+def job(pg,name):
+    j=pg.evaluate("()=>{const j=__log.jobs.at(-1);let s='';const d=new Uint8Array(j.data);for(let i=0;i<d.length;i+=8192)s+=String.fromCharCode(...d.subarray(i,i+8192));return {rb:j.rb,rows:j.rows,media:j.media,b:btoa(s)}}")
+    import base64; Image.frombytes('1',(j['rb']*8,j['rows']),bytes(255-x for x in base64.b64decode(j['b']))).save(f'test/out/{name}.png'); return j['rb'],j['rows'],j['media']
+try:
+  with sync_playwright() as p:
+    b=p.chromium.launch(executable_path='/usr/bin/google-chrome')
+    ic=b.new_page(viewport={'width':512,'height':512}); ic.goto('file:///home/claude/odbitka/test/icon.html'); ic.screenshot(path='app/icons/512.png')
+    for s in (180,192): Image.open('app/icons/512.png').convert('RGB').resize((s,s),Image.LANCZOS).save(f'app/icons/{s}.png')
+    cx=b.new_context(viewport={'width':440,'height':800},device_scale_factor=2,has_touch=True,is_mobile=True,service_workers='block'); cx.add_init_script(mock); pg=cx.new_page()
+    pg.on('pageerror',lambda e:errs.append(str(e))); pg.on('console',lambda m:errs.append(m.text) if m.type=='error' else None)
+    pg.goto('http://localhost:8123/'); pg.wait_for_timeout(500); shot=lambda n:pg.screenshot(path=f'test/out/{n}.png'); shot('s1_start')
+    load=lambda f:(pg.set_input_files('#file',f),pg.wait_for_timeout(1800))
+    load('test/orlen.pdf'); shot('s2_orlen')
+    pg.click('#tools [data-t=crop]'); pg.wait_for_timeout(300); shot('s3_crop'); pg.click('#cropCancel')
+    pg.click('#print'); pg.wait_for_selector('dialog[open]'); shot('s4_papier'); pg.evaluate("window.__slow=6"); pg.click('[data-feed=label]'); pg.wait_for_timeout(2300); shot('s5_druk'); pg.evaluate("window.__slow=0")
+    pg.wait_for_function("document.querySelector('#toast').textContent==='Wydrukowane'",timeout=60000); print('orlen',job(pg,'j_orlen')); print(pg.evaluate('__log.cmds')); 
+    for f in ('bezramki','obrocona','a6','cztery'):
+        pg.click('#clear'); load(f'test/{f}.pdf'); shot('s6_'+f); print(f, 'stron', pg.evaluate("document.querySelectorAll('.pg').length"))
+    # edycja
+    pg.click('#tools [data-t=text]'); pg.fill('#panel textarea','Uwaga, szkło! Żółć'); pg.wait_for_timeout(500); shot('s7_tekst'); pg.click('[data-a=done]')
+    pg.click('#tools [data-t=erase]'); pg.wait_for_timeout(400); shot('s8_zamaz'); pg.click('[data-a=done]')
+    pg.click('#tools [data-t=look]'); pg.wait_for_timeout(300); shot('s9_wyglad'); pg.click('[data-a=done]')
+    pg.click('#clear'); pg.click('#papers [data-k=sti]'); pg.click('#write'); pg.fill('#panel textarea','Klucze\nul. Długa 7'); pg.wait_for_timeout(500); pg.click('[data-a=done]')
+    pg.click('#tools [data-t=qr]'); pg.wait_for_timeout(300); pg.fill('#panel input','https://example.com'); pg.wait_for_timeout(600); shot('s10_naklejka'); pg.click('[data-a=del]')
+    pg.click('#print'); pg.click('[data-feed=roll]'); pg.wait_for_timeout(2500); print('sti',job(pg,'j_sti'))
+    pg.click('#papers [data-k=sti]'); pg.wait_for_timeout(200); shot('s11_ustaw'); pg.click('[data-a=cal]'); pg.wait_for_timeout(2500); print('ruler',job(pg,'j_linijka')); shot('s12_linijka'); pg.fill('dialog input','51'); pg.click('[data-a=ok]')
+    pg.click('#clear'); pg.click('#papers [data-k=a4]'); load('test/a4.pdf'); shot('s13_a4'); pg.click('#print'); pg.click('[data-feed=sheet]'); pg.wait_for_timeout(6000); print('a4',job(pg,'j_a4'))
+    pg.click('#clear'); load(['test/foto.jpg','test/cztery.pdf','test/orlen.pdf']); pg.wait_for_timeout(800); shot('s14_wiele')
+    pg.evaluate("window.__fault=4"); pg.click('#print'); pg.wait_for_timeout(1500); shot('s15_blad'); pg.evaluate("window.__fault=0")
+    # przerwanie
+    n=pg.evaluate("__log.jobs.length"); pg.evaluate("window.__slow=4"); pg.click('#print'); pg.wait_for_timeout(1500); pg.click('#print'); pg.evaluate("window.__slow=0"); pg.wait_for_function("document.querySelector('#toast').textContent==='Wydruk przerwany'",timeout=60000); print('przerwany, kartek:',pg.evaluate("__log.jobs.length")-n)
+    print('over/noCredit',pg.evaluate('[__log.over,__log.noCredit]'), 'nieznane', pg.evaluate("__log.cmds.filter(c=>c.startsWith('?'))"))
+    print('szer. strony ok', pg.evaluate("document.documentElement.scrollWidth<=innerWidth"))
+    d=b.new_context(viewport={'width':1916,'height':1010},service_workers='block'); d.add_init_script(mock); pg=d.new_page(); pg.on('pageerror',lambda e:errs.append(str(e))); pg.goto('http://localhost:8123/'); pg.set_input_files('#file','test/orlen.pdf'); pg.wait_for_timeout(2000); pg.screenshot(path='test/out/d1.png')
+    i=b.new_context(**p.devices['iPhone 15 Pro Max'],service_workers='block'); pg=i.new_page(); pg.add_init_script("delete Navigator.prototype.bluetooth"); pg.goto('http://localhost:8123/'); pg.click('#link'); pg.wait_for_timeout(400); pg.screenshot(path='test/out/i1.png')
+    # offline
+    o=b.new_context(); pg=o.new_page(); pg.goto('http://localhost:8123/'); pg.evaluate("navigator.serviceWorker.ready"); pg.wait_for_timeout(1500); srv.terminate(); time.sleep(.5); pg.reload(); print('offline', pg.inner_text('#print') if pg.is_visible('#print') else pg.inner_text('#state'))
+finally: srv.terminate()
+print('BŁĘDY',errs)
