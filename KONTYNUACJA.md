@@ -12,9 +12,11 @@
 - Sprawdzone tylko na udawanej drukarce. Do sprawdzenia na prawdziwej: wysuw naklejek (rodzaj 2), wyrównanie do papieru, druk z iPhone'a przez beacio.
 - iPhone: ikona na ekranie musi być dodana z wyłączonym „Otwórz jako aplikację internetową”, inaczej nie ma Bluetooth.
 
-## Rolka A4 (zmierzone na drukarce 30.12.2026)
-- Druk z iPhone'a w Safari przez beacio działa.
-- Drukarka przed każdym drukiem sama cofa papier. Przy 2376 wierszach kartka miała 27 cm zamiast 29,7, a treść zaczynała się ok. 2,5 mm od krawędzi. Stąd: cofnięcie 27 mm, `LEAD` 2,5 mm, `TEETH` 29,5 mm (te dwie liczby odczytane ze zdjęcia, dokładność ok. 1 mm).
-- Pierwsza kartka po włożeniu rolki jest dłuższa o papier, który wystawał.
-- Tryby: całe A4 (domyślny) albo 1–5 cm za treścią. Po każdej stronie aplikacja czeka na oderwanie. Poprawka z pomiaru: „Kartka nie ma 29,7 cm? Popraw” (`c.fix`).
-- Do obserwacji: blade cienie pod literami na pierwszej kartce, na drugiej prawie niewidoczne. Przyczyna nieznana.
+## Pełne A4 (rolka i kartka)
+- Zasada użytkownika: wydruk ma być dokładnie jak dokument, marginesów nie zmienia ani drukarka, ani aplikacja. `testy/run4.py plik.pdf` porównuje obraz dla głowicy z PDF-em (30.12.2026: różnica do 0,13 mm).
+- Druk z iPhone'a w Safari przez beacio działa. Drukarka przed drukiem cofa rolkę.
+- Rolka: druk zaczyna się ok. 2,4 mm od krawędzi oderwanej na ząbkach (ze zdjęcia nałożonego na PDF), stąd `LEAD` = 20. Przed pierwszym drukiem aplikacja prosi o oderwanie tego, co wystaje, bo położenia krawędzi drukarka nie zgłasza.
+- Koniec kartki: `EXTRA` = 0. Zdjęcia dawały długości ok. 31 i 30 cm przy 2376 wierszach, użytkownik zmierzył 35,2 i 27 cm. Sprzeczne, do rozstrzygnięcia podziałką próbną (ustawienia A4: „Wydrukuj podziałkę próbną”).
+- Kartka: początek druku względem krawędzi niezmierzony, też do sprawdzenia podziałką.
+- Za treścią: górny margines najwyżej 1 cm, 1–5 cm za treścią.
+- Blade cienie pod literami na pierwszej kartce: przyczyna nieznana.

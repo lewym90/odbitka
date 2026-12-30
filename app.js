@@ -1,5 +1,5 @@
-import { Printer, HEAD } from './printer.js?v=5';
-import { canvas, toBits, bitsToCanvas, toHead, inkRows, findLabels, rulerBits } from './imaging.js?v=5';
+import { Printer, HEAD } from './printer.js?v=6';
+import { canvas, toBits, bitsToCanvas, toHead, inkRows, findLabels, rulerBits } from './imaging.js?v=6';
 
 const $ = s => document.querySelector(s), D = 8; // 8 punktów na milimetr
 // Cztery papiery, które naprawdę są w użyciu. feed mówi drukarce, jak go prowadzić.
@@ -10,16 +10,16 @@ const PAPERS = {
   sti: { w: 58, h: 43, name: 'Naklejki 58 × 43 mm', label: '58 × 43<small>naklejka</small>', margin: 1.5, feed: 'label' },
 };
 /**
- * Rolka A4, zmierzone na drukarce 30.12.2026. Przed każdym drukiem drukarka sama cofa papier o 27 mm,
- * więc druk zaczyna się 2,5 mm od oderwanej krawędzi, a ząbki są 29,5 mm za głowicą.
- * Kartka = LEAD + wydrukowane wiersze (bez wysuwu do ząbków).
+ * Rolka A4. Druk zaczyna się LEAD wierszy od krawędzi oderwanej na ząbkach, więc tyle górnego marginesu
+ * dokumentu pomijamy i cała reszta wypada dokładnie jak w pliku.
+ * EXTRA: ile wierszy trzeba dosłać, żeby koniec kartki stanął na ząbkach (drukarka sama dosuwa papier).
  */
-const LEAD = 20, TEETH = 236;
-const teeth = () => TEETH + Math.round((conf().tear || 0) * D);
+const LEAD = 20, EXTRA = 0;
+const extra = () => EXTRA + Math.round((conf().tear || 0) * D);
 function rollCut(bits, w, h) {
-  const c = conf(), k = inkRows(bits, w, h) || { top: 0, end: 0 }, first = Math.min(LEAD, k.top);
-  if (c.full) return { from: first, rows: Math.max(k.end - first, h - LEAD) + Math.round(c.fix * D) };
-  const from = Math.max(first, k.top - 60); // za treścią: górny margines najwyżej 1 cm
+  const c = conf(), k = inkRows(bits, w, h) || { top: 0, end: 0 };
+  if (c.full) return { from: LEAD, rows: h - LEAD + Math.round(c.fix * D) }; // jak w dokumencie, bez żadnego przesuwania
+  const from = Math.max(Math.min(LEAD, k.top), k.top - 60); // za treścią: górny margines najwyżej 1 cm
   return { from, rows: k.end - from + c.gap * 10 * D };
 }
 const svg = n => `<svg><use href="#i-${n}"/></svg>`;
@@ -28,7 +28,7 @@ try { const s = JSON.parse(localStorage.odbitka || '{}'); S.set = s.set || {}; i
 const save = () => { try { localStorage.odbitka = JSON.stringify({ paper: S.paper, set: S.set }); } catch {} };
 const P = () => PAPERS[S.paper], page = () => S.pages[S.cur];
 const conf = (k = S.paper) => S.set[k] ||= { density: 2, left: null, dy: 0 };
-for (const d of [conf('a4r')]) { d.gap ??= 2; d.fix ??= 0; if (!d.v5) { d.v5 = true; d.full = true; } } // na start rolka daje równe A4
+for (const d of [conf('a4r')]) { d.gap ??= 2; d.fix ??= 0; if (!d.v6) { d.v6 = true; d.full = true; d.fix = 0; d.tear = 0; } } // na start rolka daje równe A4
 const printer = new Printer();
 let job = null;
 
@@ -387,7 +387,7 @@ function openSetup(fix = false) {
     <details ${fix ? 'open' : ''}><summary>Druk nie trafia równo w papier</summary>
       ${step('Przesuń w prawo', 'left', mm(Math.round((left - mid) * 2) / 2))}${roll ? step('Odrywanie dalej', 'tear', mm(c.tear || 0)) : step('Przesuń w dół', 'dy', mm(c.dy))}
       ${P().big ? '' : '<button class="btn" data-a="cal">Wydrukuj linijkę i wyrównaj</button>'}</details>
-    ${roll && c.full ? '<button class="btn" data-a="len">Kartka nie ma 29,7 cm? Popraw</button>' : ''}`, b => {
+    ${P().big ? '<button class="btn" data-a="strip">Wydrukuj podziałkę próbną</button>' : ''}`, b => {
     if (!b || b.dataset.a === 'x') return; const s = b.dataset, d = +s.d;
     if (s.den) c.density = +s.den;
     if (s.st === 'left') c.left = Math.min(HEAD / D - 10, Math.max(-10, left + d * .5));
@@ -396,7 +396,7 @@ function openSetup(fix = false) {
     if (s.gap) c.gap = +s.gap;
     if (s.st === 'tear') c.tear = Math.min(20, Math.max(-20, (c.tear || 0) + d));
     if (s.a === 'cal') return calibrate();
-    if (s.a === 'len') return fixLength();
+    if (s.a === 'strip') return testStrip();
     save(); openSetup(dlg.querySelector('details').open); if (P().feed === 'roll') draw();
   });
 }
@@ -415,15 +415,27 @@ async function calibrate() {
     c.left = v; save(); dlg.close(); toast('Zapisane. Druk będzie równo na papierze.');
   });
 }
-/** Długość poprawia się z pomiaru zwykłej kartki, bez drukowania prób. */
-function fixLength() {
-  const c = conf();
-  sheet(`<h2>Ile centymetrów miała kartka?</h2><p>Zmierz ostatnią kartkę „Całe A4”, od góry do dołu. Nie bierz pierwszej z nowo włożonej rolki, bo ta zawsze wychodzi dłuższa.</p><input type="text" inputmode="decimal" placeholder="np. 28,5"><button class="btn main" data-a="ok">Zapisz</button>`, b => {
-    if (b?.dataset.a !== 'ok') return; const i = dlg.querySelector('input'), v = parseFloat(i.value.replace(',', '.'));
-    if (!(v >= 20 && v <= 40)) return i.focus();
-    c.fix = Math.min(80, Math.max(-80, c.fix + P().h - v * 10)); save(); dlg.close(); toast('Zapisane. Następna kartka wyjdzie na 29,7 cm.');
-  });
+/** Podziałka w milimetrach na całym papierze: przy krawędziach widać, gdzie drukarka naprawdę zaczyna i kończy. */
+async function testStrip() {
+  dlg.close(); if (!await link() || !await flush()) return;
+  const roll = P().feed === 'roll', W = P().w * D, H = roll ? 100 * D : P().h * D, cv = canvas(W, H), x = cv.getContext('2d');
+  x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); x.fillStyle = '#000'; x.textBaseline = 'middle';
+  for (let mm = 0; mm < H / D; mm++) {
+    const ten = mm % 10 === 0, len = ten ? 90 : mm % 5 === 0 ? 60 : 36;
+    for (const at of [160, 780, 1400]) x.fillRect(at, mm * D, len, 2);
+    if (ten) for (const at of [160, 780, 1400]) { x.font = '700 40px Onest, sans-serif'; x.fillText(mm, at + 104, Math.max(20, mm * D)); }
+  }
+  for (let mm = 0; mm <= W / D; mm++) x.fillRect(mm * D, 24 * D, 2, mm % 10 === 0 ? 40 : 18); // w poprzek: czy druk jest na środku
+  x.font = '600 34px Onest, sans-serif'; x.fillText(P().name, 420, 5 * D);
+  const bits = toBits(cv, 'text');
+  if (await run([toHead(bits, W, H, leftEdge())], { feed: P().feed, density: 2, tail: roll ? extra() : 0 }) && roll) S.flush = true;
 }
+const leftEdge = () => Math.round((conf().left ?? (HEAD / D - P().w) / 2) * D);
+/** Rolka: przed pierwszym drukiem papier musi być oderwany na ząbkach, potem aplikacja sama tego pilnuje. */
+const flush = () => S.flush || P().feed !== 'roll' ? true : new Promise(res => {
+  let go = false;
+  sheet(`<h2>Oderwij papier na ząbkach</h2><p>Oderwij wszystko, co teraz wystaje z drukarki. Dzięki temu marginesy będą dokładnie takie jak w dokumencie.</p><button class="btn main" data-a="go">Oderwane, drukuj</button>`, b => { if (b?.dataset.a === 'go') { go = true; dlg.close(); } }, () => res(go));
+});
 function help() {
   if (navigator.standalone) return sheet(`<h2>Ta ikona nie ma dostępu do Bluetooth</h2><p>Dodatek beacio działa tylko w Safari. Zrób ikonę jeszcze raz:</p>
     <ol><li>Usuń tę ikonę Odbitki z ekranu.</li><li>W Safari otwórz ${location.host}${location.pathname}</li><li>Stuknij Udostępnij, potem „Do ekranu początkowego”.</li><li>Wyłącz „Otwórz jako aplikację internetową” i stuknij „Dodaj”.</li></ol>
@@ -472,7 +484,8 @@ $('#print').onclick = async () => {
   if (job) { job.stop.abort(); return renderPrinter(); }
   if (S.panel) closePanel();
   if (!await link()) return;
-  const c = conf(), left = Math.round((c.left ?? (HEAD / D - P().w) / 2) * D), out = [];
+  if (!await flush()) return;
+  const c = conf(), left = leftEdge(), out = [];
   const list = S.pages.filter(p => p.on);
   for (const p of list) {
     const r = await compose(p); if (p !== page()) p.hi = null;
@@ -480,10 +493,10 @@ $('#print').onclick = async () => {
     const h = cut ? toHead(r.bits.subarray(cut.from * r.W), r.W, r.H - cut.from, left, 0, cut.rows) : toHead(r.bits, r.W, r.H, left, Math.round(c.dy * D));
     for (let i = 0; i < S.copies; i++) out.push(h);
   }
-  await run(out, { feed: P().feed, density: c.density, tail: teeth() });
+  S.flush = await run(out, { feed: P().feed, density: c.density, tail: extra() }) && P().feed === 'roll';
 };
 $('#link').onclick = () => { if (job) return; if (!printer.connected) return link(); sheet(`<h2>Drukarka ${esc(printer.name.replace(/_BLE$/, '').replace('_', ' '))}</h2><p>${printer.charging ? 'Ładuje się' : 'Pracuje na baterii'}${printer.battery ? `, ${printer.battery}%` : ''}</p><button class="btn" data-a="off">Rozłącz</button>`, b => { if (b?.dataset.a === 'off') { printer.disconnect(); dlg.close(); } }); };
-printer.addEventListener('change', renderPrinter);
+printer.addEventListener('change', () => { if (!printer.connected) S.flush = false; renderPrinter(); });
 
 // ---------- start ----------
 new ResizeObserver(() => { if (S.pages.length) layout(); }).observe($('#stage'));
