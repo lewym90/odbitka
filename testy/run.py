@@ -24,7 +24,7 @@ try:
     # edycja
     pg.click('#tools [data-t=text]'); pg.fill('#panel textarea','Uwaga, szkło! Żółć'); pg.wait_for_timeout(500); shot('s7_tekst'); pg.click('[data-a=done]')
     pg.click('#tools [data-t=erase]'); pg.wait_for_timeout(400); shot('s8_zamaz'); pg.click('[data-a=done]')
-    pg.click('#tools [data-t=look]'); pg.wait_for_timeout(300); shot('s9_wyglad'); pg.click('[data-a=done]')
+    pg.click('#tools [data-t=fit]'); pg.wait_for_timeout(300); shot('s9_wyglad'); pg.click('[data-a=done]')
     pg.click('#clear'); pg.click('#papers [data-k=sti]'); pg.click('#write'); pg.fill('#panel textarea','Klucze\nul. Długa 7'); pg.wait_for_timeout(500); pg.click('[data-a=done]')
     pg.click('#tools [data-t=qr]'); pg.wait_for_timeout(300); pg.fill('#panel input','https://example.com'); pg.wait_for_timeout(600); shot('s10_naklejka'); pg.click('[data-a=del]')
     pg.click('#print'); pg.wait_for_timeout(2500); print('sti',job(pg,'j_sti'))

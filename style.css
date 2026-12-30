@@ -56,8 +56,8 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
 #pages .tick{position:absolute;right:-4px;bottom:-4px;width:32px;height:32px;display:grid;place-items:end;padding:4px}
 #pages .tick::after{content:"✓";width:20px;height:20px;border-radius:50%;background:var(--ok);color:#fff;font:700 13px/20px Onest;text-align:center}
 #pages .off .tick::after{content:"";background:#fff;box-shadow:inset 0 0 0 2px #8d9ca7}
-#tools{display:grid;grid-template-columns:repeat(6,1fr);padding:4px 0}
-#tools button{display:grid;justify-items:center;gap:3px;padding:8px 0 7px;border-radius:12px;font-size:13px;font-weight:550}
+#tools{display:grid;margin:0 -6px;grid-template-columns:repeat(7,1fr);padding:4px 0}
+#tools button{display:grid;justify-items:center;gap:3px;padding:8px 0 7px;border-radius:12px;font-size:12.5px;font-weight:550;white-space:nowrap}
 #tools button:active{background:#ffffff80}
 #panel{display:grid;gap:12px;padding:8px 2px 12px}
 .row{display:flex;align-items:center;gap:12px;min-height:44px}
@@ -71,6 +71,7 @@ input[type=range]{accent-color:var(--heat);height:44px;min-width:0;margin:0}
 .main{background:var(--heat);color:#fff}
 .del{color:var(--bad)}
 textarea,input[type=text],input[type=number]{width:100%;border:1.5px solid var(--desk2);background:var(--paper);border-radius:12px;padding:10px 12px;font-size:17px;resize:none;-webkit-user-select:text;user-select:text}
+.in a.go{display:grid;place-items:center;color:#fff;text-decoration:none}
 .end{display:flex;gap:10px;justify-content:space-between}
 
 /* drukarka: z jej górnej krawędzi wychodzi papier */
@@ -133,7 +134,7 @@ details .btn{width:100%;margin-top:8px}
   #stage{grid-area:1/1/4/2;margin:24px 0 24px 24px;border-radius:22px;background:#cfdae0}
   #papers{grid-area:1/2;padding:24px 24px 8px}
   #controls{grid-area:2/2;padding:8px 24px;overflow-y:auto}
-  #tools{grid-template-columns:repeat(3,1fr);gap:8px}
+  #tools{margin:0;grid-template-columns:repeat(3,1fr);gap:8px}
   #tools button{background:#ffffff70;padding:14px 0}
   #tools button:hover{background:#fff}
   #pages{flex-wrap:wrap}

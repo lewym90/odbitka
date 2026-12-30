@@ -1,5 +1,5 @@
 // Obraz: czerń i biel, wykrywanie etykiet na kartce, wiersze dla głowicy.
-import { HEAD, ROW } from './printer.js?v=3';
+import { HEAD, ROW } from './printer.js?v=4';
 
 export function canvas(w, h) { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; }
 
@@ -85,7 +85,13 @@ export function findLabels(src, aspect) {
   const area = b => (b[2] - b[0]) * (b[3] - b[1]);
   const fit = b => { const a = (b[2] - b[0]) / (b[3] - b[1]); return Math.max(Math.min(a / aspect, aspect / a), Math.min(a * aspect, 1 / (a * aspect))); };
   const score = b => Math.sqrt(area(b)) * fit(b) ** 3 * b.trust * (b.bar ? 2.2 : 1);
-  const norm = b => { const p = 1; return { x: Math.max(0, (b[0] - p) / w), y: Math.max(0, (b[1] - p) / h), w: Math.min(w, b[2] + p) / w - Math.max(0, b[0] - p) / w, h: Math.min(h, b[3] + p) / h - Math.max(0, b[1] - p) / h, bar: b.bar }; };
+  // Prostokąt dosunięty dokładnie do treści, żeby nie zostawał pusty pasek.
+  const norm = b => {
+    let x0 = W, y0 = H, x1 = 0, y1 = 0;
+    for (let y = b[1] * q; y < Math.min(H, b[3] * q); y++) for (let x = b[0] * q; x < Math.min(W, b[2] * q); x++) if (g[y * W + x] < 200) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    x0 = Math.max(0, x0 - 1); y0 = Math.max(0, y0 - 1); x1 = Math.min(W, x1 + 2); y1 = Math.min(H, y1 + 2);
+    return { x: x0 / W, y: y0 / H, w: (x1 - x0) / W, h: (y1 - y0) / H, bar: b.bar };
+  };
   // Kilka podobnych etykiet z kodem obok siebie: każda pójdzie osobno.
   let many = boxes.filter(b => b.bar && area(b) > w * h * .09 && fit(b) > .74);
   many = many.filter(b => !many.some(o => o !== b && area(o) < area(b) * .8 && inside(o, b)));

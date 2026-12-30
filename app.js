@@ -1,5 +1,5 @@
-import { Printer, HEAD } from './printer.js?v=3';
-import { canvas, toBits, bitsToCanvas, toHead, inkRows, findLabels, rulerBits } from './imaging.js?v=3';
+import { Printer, HEAD } from './printer.js?v=4';
+import { canvas, toBits, bitsToCanvas, toHead, inkRows, findLabels, rulerBits } from './imaging.js?v=4';
 
 const $ = s => document.querySelector(s), D = 8; // 8 punktów na milimetr
 // Cztery papiery, które naprawdę są w użyciu. feed mówi drukarce, jak go prowadzić.
@@ -83,7 +83,7 @@ async function loadImage(f) {
 }
 const FULL = { x: 0, y: 0, w: 1, h: 1 };
 function newPage(src, pdf = null) {
-  const p = { src, pdf, on: true, els: [], mode: 'auto', dark: 0, zoom: 1, dx: 0, dy: 0, rot: 0, crop: FULL, found: { boxes: [], all: null, many: [] }, manual: false, cut: false };
+  const p = { src, pdf, on: true, els: [], mode: 'auto', dark: 0, fit: conf().fit || 'margin', zoom: 1, dx: 0, dy: 0, rot: 0, crop: FULL, found: { boxes: [], all: null, many: [] }, manual: false, cut: false };
   if (src) { p.found = findLabels(src, P().w / P().h); autoCrop(p); }
   return p;
 }
@@ -114,17 +114,21 @@ function fitRot(p) {
 
 // ---------- składanie kartki ----------
 function geometry(p, W, H, k) {
-  const m = P().margin * D * k, sw = p.crop.w * p.src.width, sh = p.crop.h * p.src.height, turned = p.rot % 180 !== 0;
-  const s = Math.min((W - 2 * m) / (turned ? sh : sw), (H - 2 * m) / (turned ? sw : sh)) * p.zoom;
-  return { w: sw * s, h: sh * s, cx: W / 2 + p.dx * k, cy: H / 2 + p.dy * k };
+  // margin: bezpieczny odstęp; edge: do krawędzi w tych samych proporcjach; fill: cała naklejka, lekko rozciągnięte
+  const m = (p.fit === 'margin' ? P().margin : P().big ? 0 : 1) * D * k, sw = p.crop.w * p.src.width, sh = p.crop.h * p.src.height, turned = p.rot % 180 !== 0;
+  const mb = P().feed === 'label' ? Math.max(m, 2.2 * D * k) : m; // dolne 2 mm naklejki drukarka zostawia puste
+  let sx = (W - 2 * m) / (turned ? sh : sw), sy = (H - m - mb) / (turned ? sw : sh);
+  if (p.fit !== 'fill') sx = sy = Math.min(sx, sy);
+  if (turned) [sx, sy] = [sy, sx];
+  return { w: sw * sx * p.zoom, h: sh * sy * p.zoom, cx: W / 2 + p.dx * k, cy: (H + m - mb) / 2 + p.dy * k };
 }
 async function sharp(p, w, h) { // PDF rysowany od nowa dokładnie w rozdzielczości druku
   const key = [p.crop.x, p.crop.y, p.crop.w, p.crop.h, Math.round(w), Math.round(h)].join();
   if (p.hi?.key === key) return p.hi.cv;
   if (w * h > 16e6) return null;
-  const v1 = p.pdf.getViewport({ scale: 1 }), s = w / (p.crop.w * v1.width);
+  const v1 = p.pdf.getViewport({ scale: 1 }), s = w / (p.crop.w * v1.width), sy = h / (p.crop.h * v1.height);
   const cv = canvas(w, h), v = p.pdf.getViewport({ scale: s, offsetX: -p.crop.x * v1.width * s, offsetY: -p.crop.y * v1.height * s });
-  await p.pdf.render({ canvasContext: cv.getContext('2d'), viewport: v }).promise;
+  await p.pdf.render({ canvasContext: cv.getContext('2d'), viewport: v, transform: [1, 0, 0, sy / s, 0, 0] }).promise;
   p.hi = { key, cv }; return cv;
 }
 async function compose(p, k = 1) {
@@ -190,7 +194,7 @@ function thumb(p, cv) {
 }
 async function thumbs() { for (const p of S.pages) if (p !== page()) { const r = await compose(p, P().big ? .25 : .5); thumb(p, bitsToCanvas(r.bits, r.W, r.H)); } }
 
-const TOOLS = [['crop', 'Wytnij'], ['rot', 'Obróć'], ['text', 'Tekst'], ['qr', 'Kod QR'], ['erase', 'Zamaż'], ['look', 'Wygląd']];
+const TOOLS = [['crop', 'Wytnij'], ['rot', 'Obróć'], ['fit', 'Rozmiar'], ['text', 'Tekst'], ['qr', 'Kod QR'], ['erase', 'Zamaż'], ['look', 'Wygląd']];
 function render() {
   const has = S.pages.length > 0, p = page();
   $('#papers').innerHTML = Object.entries(PAPERS).map(([k, v]) => { const s = 34 / 297 * (v.big ? 1 : k === 'lab' ? 1.35 : 2.9); return `<button data-k="${k}" aria-pressed="${k === S.paper}" aria-label="${v.name}"><i class="${v.feed}" style="width:${v.w * s}px;height:${v.h * s}px"></i><span>${v.label}</span></button>`; }).join('');
@@ -198,7 +202,7 @@ function render() {
   $('#pages').hidden = S.pages.length < 2 || !!S.panel || !!job;
   $('#pages').innerHTML = S.pages.map((q, i) => `<div class="pg ${q.on ? '' : 'off'}" data-i="${i}" role="button" tabindex="0" aria-label="Strona ${i + 1}" aria-current="${i === S.cur}"><canvas></canvas><button class="tick" aria-label="${q.on ? 'Nie drukuj' : 'Drukuj'} strony ${i + 1}"></button></div>`).join('');
   $('#tools').hidden = !has || !!S.panel || !!job;
-  $('#tools').innerHTML = TOOLS.map(([k, n]) => `<button data-t="${k}" ${k === 'crop' && !p?.src || k === 'rot' && !p?.src ? 'disabled' : ''}>${svg(k)}${n}</button>`).join('');
+  $('#tools').innerHTML = TOOLS.map(([k, n]) => `<button data-t="${k}" ${k === 'crop' && !p?.src || (k === 'rot' || k === 'fit') && !p?.src ? 'disabled' : ''}>${svg(k)}${n}</button>`).join('');
   renderPanel(); renderPrinter(); layout();
   if (has) { draw(); if (S.pages.length > 1) thumbs(); }
 }
@@ -217,7 +221,8 @@ const seg = (id, opts, v) => `<div class="seg">${opts.map(([k, n]) => `<button d
 function renderPanel() {
   const el = $('#panel'), p = page(), e = S.sel; el.hidden = !S.panel || !!job; if (el.hidden) { el.innerHTML = ''; return; }
   const done = `<button class="btn main" data-a="done">Gotowe</button>`, del = `<button class="btn del" data-a="del">Usuń</button>`;
-  if (S.panel === 'look') el.innerHTML = seg('mode', [['auto', 'Automat'], ['text', 'Same napisy'], ['photo', 'Zdjęcie']], p.mode) + slider('Czerń', 'dark', -5, 5, 1, p.dark) + (p.src ? slider('Wielkość', 'zoom', .3, 2.5, .01, p.zoom) : '') + `<div class="end"><button class="btn" data-a="reset">Przywróć</button>${done}</div>`;
+  if (S.panel === 'look') el.innerHTML = seg('mode', [['auto', 'Automat'], ['text', 'Same napisy'], ['photo', 'Zdjęcie']], p.mode) + slider('Czerń', 'dark', -5, 5, 1, p.dark) + `<div class="end"><button class="btn" data-a="reset">Przywróć</button>${done}</div>`;
+  if (S.panel === 'fit') el.innerHTML = `<div class="seg">${[['margin', 'Z marginesem'], ['edge', 'Do krawędzi'], ['fill', 'Na całość']].map(([k, n]) => `<button data-s="fit" data-v="${k}" aria-pressed="${k === p.fit && p.zoom === 1}">${n}</button>`).join('')}</div><div>${{ margin: 'Bezpieczny odstęp od brzegów.', edge: 'Największa w tych samych proporcjach.', fill: 'Wypełnia papier, lekko rozciągnięta.' }[p.fit]}</div>` + slider('Wielkość', 'zoom', .3, 2.5, .01, p.zoom) + `<div class="end"><span></span>${done}</div>`;
   if (S.panel === 'text') el.innerHTML = `<textarea rows="2" placeholder="Wpisz tekst">${esc(e.txt)}</textarea>` + slider('Wielkość', 'size', 16, Math.round(P().w * D / 4), 1, e.size) + `<div class="end">${del}<button class="btn" data-a="bold" aria-pressed="${e.bold}">${e.bold ? 'Cieńszy' : 'Pogrub'}</button>${done}</div>`;
   if (S.panel === 'qr') el.innerHTML = `<input type="text" inputmode="url" autocapitalize="off" placeholder="Wklej link albo tekst do kodu" value="${esc(e.txt)}">` + slider('Wielkość', 'size', 80, Math.round(Math.min(P().w, P().h) * D), 4, e.size) + `<div class="end">${del}${done}</div>`;
   if (S.panel === 'erase') el.innerHTML = `<div>Przesuń białe pole na to, co ma zniknąć. Kropką zmienisz jego wielkość.</div><div class="end">${del}${done}</div>`;
@@ -243,7 +248,7 @@ $('#tools').onclick = ev => {
   const t = ev.target.closest('button')?.dataset.t, p = page(); if (!t) return;
   if (t === 'crop') openCrop();
   else if (t === 'rot') { p.rot = (p.rot + 90) % 360; p.dx = p.dy = 0; draw(); }
-  else if (t === 'look') { S.panel = 'look'; render(); }
+  else if (t === 'look' || t === 'fit') { S.panel = t; render(); }
   else addEl(t);
 };
 $('#panel').oninput = ev => {
@@ -257,11 +262,12 @@ function centerText(e) { const c = canvas(1, 1).getContext('2d'); c.font = `${e.
 $('#panel').onclick = ev => {
   const b = ev.target.closest('button'), p = page(); if (!b) return;
   if (b.dataset.s === 'mode') { p.mode = b.dataset.v; renderPanel(); draw(); }
+  if (b.dataset.s === 'fit') { p.fit = conf().fit = b.dataset.v; p.zoom = 1; p.dx = p.dy = 0; save(); renderPanel(); draw(); }
   const a = b.dataset.a;
   if (a === 'done') closePanel();
   if (a === 'del') { p.els = p.els.filter(e => e !== S.sel); S.sel = S.panel = null; render(); }
   if (a === 'bold') { S.sel.bold = !S.sel.bold; renderPanel(); draw(); }
-  if (a === 'reset') { p.mode = 'auto'; p.dark = 0; p.zoom = 1; p.dx = p.dy = 0; renderPanel(); draw(); }
+  if (a === 'reset') { p.mode = 'auto'; p.dark = 0; renderPanel(); draw(); }
 };
 
 // ---------- przesuwanie palcem ----------
@@ -329,7 +335,7 @@ $('#papers').onclick = e => {
   for (const p of S.pages) {
     const fx = P().w / o.w, fy = P().h / o.h, f = Math.min(fx, fy);
     for (const el of p.els) { const cx = (el.x + (el.w || 0) / 2) * fx, cy = (el.y + (el.h || 0) / 2) * fy; for (const q of ['w', 'h', 'size']) if (el[q]) el[q] *= f; el._s = el.size; el.x = cx - (el.w || 0) / 2; el.y = cy - (el.h || 0) / 2; }
-    p.hi = null; if (p.src) { if (p.manual) fitRot(p); else { p.found = findLabels(p.src, P().w / P().h); autoCrop(p); } }
+    p.hi = null; p.fit = conf().fit || 'margin'; if (p.src) { if (p.manual) fitRot(p); else { p.found = findLabels(p.src, P().w / P().h); autoCrop(p); } }
   }
   render();
 };
@@ -405,6 +411,9 @@ async function calibrate() {
   });
 }
 function help() {
+  if (navigator.standalone) return sheet(`<h2>Ta ikona nie ma dostępu do Bluetooth</h2><p>Dodatek beacio działa tylko w Safari. Zrób ikonę jeszcze raz:</p>
+    <ol><li>Usuń tę ikonę Odbitki z ekranu.</li><li>W Safari otwórz ${location.host}${location.pathname}</li><li>Stuknij Udostępnij, potem „Do ekranu początkowego”.</li><li>Wyłącz „Otwórz jako aplikację internetową” i stuknij „Dodaj”.</li></ol>
+    <a class="btn main go" href="x-safari-${location.origin}${location.pathname}">Otwórz w Safari</a>`);
   const ios = /iPhone|iPad/.test(navigator.userAgent) || navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform);
   sheet(ios ? `<h2>Dodaj Bluetooth do Safari</h2>
     <ol><li>Zainstaluj darmowe <a href="https://apps.apple.com/app/beacio/id6761301368" target="_blank" rel="noopener">beacio z App Store</a> i otwórz je raz.</li>
