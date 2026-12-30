@@ -1,5 +1,5 @@
-import { Printer, HEAD } from './printer.js?v=7';
-import { canvas, toBits, bitsToCanvas, toHead, inkRows, findLabels, rulerBits } from './imaging.js?v=7';
+import { Printer, HEAD } from './printer.js?v=8';
+import { canvas, toBits, bitsToCanvas, toHead, inkRows, findLabels, rulerBits } from './imaging.js?v=8';
 
 const $ = s => document.querySelector(s), D = 8; // 8 punktów na milimetr
 // Cztery papiery, które naprawdę są w użyciu. feed mówi drukarce, jak go prowadzić.
@@ -374,7 +374,8 @@ const dlg = $('#sheet');
 function sheet(html, onclick, onclose) {
   dlg.innerHTML = `<div class="in">${html}<button class="round" data-a="x" aria-label="Zamknij">${svg('x')}</button></div>`;
   dlg.onclick = e => { if (e.target === dlg || e.target.closest('[data-a=x]')) return dlg.close(); onclick?.(e.target.closest('button'), e); };
-  dlg.onclose = () => onclose?.(); if (!dlg.open) dlg.showModal();
+  dlg.onclose = () => { if (!dlg.open) onclose?.(); }; // spóźnione zamknięcie poprzedniego okna nie może skasować nowego
+  if (!dlg.open) dlg.showModal();
 }
 function openSetup(fix = false) {
   const c = conf(), mid = (HEAD / D - P().w) / 2, left = c.left ?? mid, mm = v => `${v > 0 ? '+' : ''}${String(v).replace('.', ',')} mm`;
