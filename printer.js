@@ -141,7 +141,7 @@ export class Printer extends EventTarget {
   /**
    * pages: Uint8Array[] (po ROW bajtów na wiersz, 1 = czarny)
    * opt: { feed: 'roll'|'label'|'sheet', density: 0..4, tail: wiersze wysuwu na rolce,
-   *        nextSheet(i, znowu): przy pojedynczych kartkach prosi o następną, false = koniec }
+   *        nextSheet(i, znowu): czeka na następną kartkę albo na oderwanie z rolki, false = koniec }
    */
   async print(pages, opt, onProgress = () => {}, signal) {
     if (this.busy) return false;
@@ -152,6 +152,8 @@ export class Printer extends EventTarget {
       if (f && f !== 'battery') throw new PrinterError(f);
       await this.#ask([0x10, 0xFF, 0x10, 0x00, Math.min(4, Math.max(0, opt.density))], 1500);
       for (let i = 0; i < pages.length; i++) {
+        // Rolka: strona stoi już na ząbkach, trzeba ją oderwać przed następną.
+        if (i && opt.feed === 'roll' && opt.nextSheet && !await opt.nextSheet(i, false)) return false;
         // Kartki luzem: po każdej drukarka jest pusta. Składanka: papier jest, więc drukujemy dalej.
         for (let again = false; i && opt.feed === 'sheet' && await this.refresh() === 'paper'; again = true)
           if (!await opt.nextSheet?.(i, again)) return false;
@@ -172,7 +174,7 @@ export class Printer extends EventTarget {
 
     let rows = bits.length / ROW;
     if (!roll) rows = Math.max(1, rows - SHEET_FOOT);
-    const tail = roll && last ? opt.tail : 0, total = Math.min(65535, rows + tail);
+    const tail = roll ? opt.tail : 0, total = Math.min(65535, rows + tail);
     const data = new Uint8Array(8 + total * ROW);
     data.set([0x1D, 0x76, 0x30, 0, ROW & 255, ROW >> 8, total & 255, total >> 8]);
     data.set(bits.subarray(0, Math.min(rows, total) * ROW), 8);

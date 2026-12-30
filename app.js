@@ -1,5 +1,5 @@
-import { Printer, HEAD } from './printer.js?v=2';
-import { canvas, toBits, bitsToCanvas, toHead, findLabels, rulerBits } from './imaging.js?v=2';
+import { Printer, HEAD } from './printer.js?v=3';
+import { canvas, toBits, bitsToCanvas, toHead, inkRows, findLabels, rulerBits } from './imaging.js?v=3';
 
 const $ = s => document.querySelector(s), D = 8; // 8 punktów na milimetr
 // Cztery papiery, które naprawdę są w użyciu. feed mówi drukarce, jak go prowadzić.
@@ -9,13 +9,23 @@ const PAPERS = {
   lab: { w: 100, h: 150, name: 'Naklejki 10 × 15 cm', label: '10 × 15<small>naklejka</small>', margin: 2, feed: 'label' },
   sti: { w: 58, h: 43, name: 'Naklejki 58 × 43 mm', label: '58 × 43<small>naklejka</small>', margin: 1.5, feed: 'label' },
 };
-const TAIL = 160; // rolka A4: 2 cm wysuwu, żeby oderwać kartkę za drukiem
+/**
+ * Rolka A4. Ząbki są 2 cm za głowicą, więc po każdym oderwaniu te 2 cm wystają już przed głowicą
+ * i stają się górnym marginesem następnej kartki. Długość kartki = wydrukowane wiersze + wysuw do ząbków.
+ */
+const teeth = () => 160 + Math.round((conf().tear || 0) * D);
+function rollCut(bits, w, h) {
+  const c = conf(), k = inkRows(bits, w, h) || { top: 0, end: 0 }, gap = c.gap * 10 * D;
+  if (c.full) { const skip = Math.min(k.top, teeth()); return { from: skip, rows: Math.max(k.end - skip, h - teeth()), tear: h }; }
+  return { from: k.top, rows: k.end - k.top + gap, tear: k.end + gap };
+}
 const svg = n => `<svg><use href="#i-${n}"/></svg>`;
 const S = { paper: 'lab', pages: [], cur: 0, copies: 1, sel: null, panel: null, set: {} };
 try { const s = JSON.parse(localStorage.odbitka || '{}'); S.set = s.set || {}; if (PAPERS[s.paper]) S.paper = s.paper; } catch {}
 const save = () => { try { localStorage.odbitka = JSON.stringify({ paper: S.paper, set: S.set }); } catch {} };
 const P = () => PAPERS[S.paper], page = () => S.pages[S.cur];
 const conf = (k = S.paper) => S.set[k] ||= { density: 2, left: null, dy: 0 };
+for (const d of [conf('a4r')]) { d.full ??= false; d.gap ??= 2; }
 const printer = new Printer();
 let job = null;
 
@@ -154,11 +164,11 @@ async function draw(fast) {
   const p = page(); if (!p) return;
   const id = ++seq, k = fast ? (P().big ? .4 : S.paper === 'lab' ? .7 : 1) : 1;
   const r = await compose(p, k); if (id !== seq || p !== page()) return;
-  bitsToCanvas(r.bits, r.W, r.H, $('#view')); marks();
+  bitsToCanvas(r.bits, r.W, r.H, $('#view')); marks(); tearLine(r, k);
   if (fast) { clearTimeout(fineT); fineT = setTimeout(() => draw(), 180); } else thumb(p, $('#view'));
 }
 function layout() {
-  const st = $('#stage').getBoundingClientRect(), pad = 22, side = st.width < 700 ? 62 : 80, { w, h } = P();
+  const st = $('#stage').getBoundingClientRect(), pad = P().feed === 'roll' ? 56 : 22, side = st.width < 700 ? 62 : 80, { w, h } = P();
   // Naklejki pokazane mniejsze niż A4, ale zawsze czytelne.
   const s = Math.min((st.width - side * 2) / w, (st.height - pad * 2) / h, S.paper === 'sti' ? 8 : 99);
   Object.assign($('#paper').style, { width: w * s + 'px', height: h * s + 'px' });
@@ -166,6 +176,13 @@ function layout() {
 function marks() {
   const p = page(), W = P().w * D, H = P().h * D;
   $('#marks').innerHTML = p.els.map((e, i) => `<div class="el ${e.t} ${S.sel === e ? 'sel' : ''}" data-i="${i}" style="left:${e.x / W * 100}%;top:${e.y / H * 100}%;width:${(e.w || 40) / W * 100}%;height:${(e.h || 40) / H * 100}%"><b></b></div>`).join('');
+}
+/** Na podglądzie rolki: gdzie wypada oderwanie. */
+function tearLine(r, k) {
+  const el = $('#tear'); el.hidden = P().feed !== 'roll' || !!job; if (el.hidden) return;
+  const c = conf(), k1 = inkRows(r.bits, r.W, r.H), at = c.full ? 1 : Math.min(1, ((k1?.end || 0) / k + c.gap * 10 * D) / (P().h * D));
+  el.style.top = at * 100 + '%';
+  $('#tear button').textContent = c.full ? 'Odrywasz tu, całe A4' : `Odrywasz tu, ${c.gap} cm za treścią`;
 }
 function thumb(p, cv) {
   const i = S.pages.indexOf(p), t = $(`#pages .pg[data-i="${i}"] canvas`); if (!t) return;
@@ -177,7 +194,7 @@ const TOOLS = [['crop', 'Wytnij'], ['rot', 'Obróć'], ['text', 'Tekst'], ['qr',
 function render() {
   const has = S.pages.length > 0, p = page();
   $('#papers').innerHTML = Object.entries(PAPERS).map(([k, v]) => { const s = 34 / 297 * (v.big ? 1 : k === 'lab' ? 1.35 : 2.9); return `<button data-k="${k}" aria-pressed="${k === S.paper}" aria-label="${v.name}"><i class="${v.feed}" style="width:${v.w * s}px;height:${v.h * s}px"></i><span>${v.label}</span></button>`; }).join('');
-  $('#empty').hidden = has; $('#paper').hidden = !has; $('#clear').hidden = !has || !!job; $('#setup').hidden = !!job;
+  $('#empty').hidden = has; $('#paper').hidden = !has; $('#clear').hidden = !has || !!job; $('#setup').hidden = !!job; $('#tear').hidden = true;
   $('#pages').hidden = S.pages.length < 2 || !!S.panel || !!job;
   $('#pages').innerHTML = S.pages.map((q, i) => `<div class="pg ${q.on ? '' : 'off'}" data-i="${i}" role="button" tabindex="0" aria-label="Strona ${i + 1}" aria-current="${i === S.cur}"><canvas></canvas><button class="tick" aria-label="${q.on ? 'Nie drukuj' : 'Drukuj'} strony ${i + 1}"></button></div>`).join('');
   $('#tools').hidden = !has || !!S.panel || !!job;
@@ -316,7 +333,8 @@ $('#papers').onclick = e => {
   }
   render();
 };
-$('#setup').onclick = () => openSetup();
+$('#setup').onclick = $('#tear button').onclick = () => openSetup();
+$('#tear').onpointerdown = e => e.stopPropagation();
 $('#pages').onclick = e => {
   const n = e.target.closest('.pg'); if (!n) return; const i = +n.dataset.i;
   if (e.target.closest('.tick')) S.pages[i].on = !S.pages[i].on; else S.cur = i;
@@ -352,28 +370,34 @@ function sheet(html, onclick, onclose) {
 function openSetup(fix = false) {
   const c = conf(), mid = (HEAD / D - P().w) / 2, left = c.left ?? mid, mm = v => `${v > 0 ? '+' : ''}${String(v).replace('.', ',')} mm`;
   const step = (n, id, txt) => `<div class="row"><span>${n}</span><div class="step"><button data-st="${id}" data-d="-1" aria-label="${n}: mniej">−</button><output>${txt}</output><button data-st="${id}" data-d="1" aria-label="${n}: więcej">+</button></div></div>`;
+  const roll = P().feed === 'roll', opt = (list, id, v) => `<div class="seg">${list.map(([k, t]) => `<button data-${id}="${k}" aria-pressed="${k == v}">${t}</button>`).join('')}</div>`;
   sheet(`<h2>${P().name}</h2>
+    ${roll ? `<div class="pickrow"><span>Gdzie odrywasz</span>${opt([[0, 'Za treścią'], [1, 'Całe A4']], 'full', c.full ? 1 : 0)}</div>
+    ${c.full ? '' : `<div class="pickrow"><span>Ile centymetrów za treścią</span>${opt([1, 2, 3, 4, 5].map(n => [n, n]), 'gap', c.gap)}</div>`}` : ''}
     <div class="pickrow"><span>Jak ciemno drukować</span><div class="seg">${[[1, 'Jaśniej'], [2, 'Normalnie'], [4, 'Ciemniej']].map(([k, t]) => `<button data-den="${k}" aria-pressed="${k === c.density}">${t}</button>`).join('')}</div></div>
     <details ${fix ? 'open' : ''}><summary>Druk nie trafia równo w papier</summary>
-      ${step('Przesuń w prawo', 'left', mm(Math.round((left - mid) * 2) / 2))}${step('Przesuń w dół', 'dy', mm(c.dy))}
+      ${step('Przesuń w prawo', 'left', mm(Math.round((left - mid) * 2) / 2))}${roll ? step('Odrywanie dalej', 'tear', mm(c.tear || 0)) : step('Przesuń w dół', 'dy', mm(c.dy))}
       ${P().big ? '' : '<button class="btn" data-a="cal">Wydrukuj linijkę i wyrównaj</button>'}</details>`, b => {
     if (!b || b.dataset.a === 'x') return; const s = b.dataset, d = +s.d;
     if (s.den) c.density = +s.den;
     if (s.st === 'left') c.left = Math.min(HEAD / D - 10, Math.max(-10, left + d * .5));
     if (s.st === 'dy') c.dy = Math.min(30, Math.max(-30, c.dy + d * .5));
+    if (s.full) c.full = s.full === '1';
+    if (s.gap) c.gap = +s.gap;
+    if (s.st === 'tear') c.tear = Math.min(20, Math.max(-20, (c.tear || 0) + d));
     if (s.a === 'cal') return calibrate();
-    save(); openSetup(dlg.querySelector('details').open);
+    save(); openSetup(dlg.querySelector('details').open); if (P().feed === 'roll') draw();
   });
 }
-/** Pojedyncze kartki: po każdej drukarka jest pusta, więc czekamy na następną. */
+/** Czekamy, aż oderwie kartkę z rolki albo włoży następną. */
 const askSheet = (i, n, again) => new Promise(res => {
   let go = false;
-  sheet(`<h2>Włóż następną kartkę</h2><p>${again ? 'Drukarka jeszcze jej nie widzi. Wsuń kartkę głębiej, aż ją złapie.' : `Wydrukowane ${i} z ${n}.`}</p><button class="btn main" data-a="next">Drukuj ${i + 1} z ${n}</button>`, b => { if (b?.dataset.a === 'next') { go = true; dlg.close(); } }, () => res(go));
+  sheet(`<h2>${P().feed === 'roll' ? 'Oderwij kartkę' : 'Włóż następną kartkę'}</h2><p>${again ? 'Drukarka jeszcze jej nie widzi. Wsuń kartkę głębiej, aż ją złapie.' : `Wydrukowane ${i} z ${n}.`}</p><button class="btn main" data-a="next">Drukuj ${i + 1} z ${n}</button>`, b => { if (b?.dataset.a === 'next') { go = true; dlg.close(); } }, () => res(go));
 });
 async function calibrate() {
   dlg.close(); if (!await link()) return;
   const c = conf(), rows = Math.min(P().h * D, 344);
-  if (!await run([rulerBits(rows)], { feed: P().feed, density: c.density, tail: TAIL })) return;
+  if (!await run([rulerBits(rows)], { feed: P().feed, density: c.density, tail: 0 })) return;
   sheet(`<h2>Jaka liczba wyszła przy lewej krawędzi papieru?</h2><p>Na wydruku jest linijka. Odczytaj milimetr, od którego zaczyna się papier.</p><input type="number" inputmode="decimal" step="0.5" min="0" max="200" placeholder="np. 53"><button class="btn main" data-a="ok">Zapisz</button>`, b => {
     if (b?.dataset.a !== 'ok') return; const v = parseFloat(dlg.querySelector('input').value.replace(',', '.'));
     if (!(v >= 0 && v <= 200)) return dlg.querySelector('input').focus();
@@ -429,11 +453,11 @@ $('#print').onclick = async () => {
   const list = S.pages.filter(p => p.on);
   for (const p of list) {
     const r = await compose(p); if (p !== page()) p.hi = null;
-    const head = trim => toHead(r.bits, r.W, r.H, left, Math.round(c.dy * D), trim), h = head(false);
+    const cut = P().feed === 'roll' && rollCut(r.bits, r.W, r.H);
+    const h = cut ? toHead(r.bits.subarray(cut.from * r.W), r.W, r.H - cut.from, left, 0, cut.rows) : toHead(r.bits, r.W, r.H, left, Math.round(c.dy * D));
     for (let i = 0; i < S.copies; i++) out.push(h);
-    if (P().feed === 'roll' && p === list.at(-1)) out[out.length - 1] = head(true); // rolka kończy się tam, gdzie treść
   }
-  await run(out, { feed: P().feed, density: c.density, tail: TAIL });
+  await run(out, { feed: P().feed, density: c.density, tail: teeth() });
 };
 $('#link').onclick = () => { if (job) return; if (!printer.connected) return link(); sheet(`<h2>Drukarka ${esc(printer.name.replace(/_BLE$/, '').replace('_', ' '))}</h2><p>${printer.charging ? 'Ładuje się' : 'Pracuje na baterii'}${printer.battery ? `, ${printer.battery}%` : ''}</p><button class="btn" data-a="off">Rozłącz</button>`, b => { if (b?.dataset.a === 'off') { printer.disconnect(); dlg.close(); } }); };
 printer.addEventListener('change', renderPrinter);

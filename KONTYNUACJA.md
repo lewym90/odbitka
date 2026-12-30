@@ -11,3 +11,7 @@
 ## Stan na 30.12.2026
 - Sprawdzone tylko na udawanej drukarce. Do sprawdzenia na prawdziwej: wysuw naklejek (rodzaj 2), wyrównanie do papieru, druk z iPhone'a przez beacio.
 - iPhone: ikona na ekranie musi być dodana z wyłączonym „Otwórz jako aplikację internetową”, inaczej nie ma Bluetooth.
+
+## Rolka A4
+- Ząbki do odrywania są 2 cm (160 wierszy) za głowicą. Ta liczba pochodzi z projektu fichero-desktop, na drukarce użytkownika jeszcze niezmierzona. Poprawka: ustawienia papieru, „Odrywanie dalej”.
+- Użytkownik wybiera: odrywanie 1–5 cm za treścią albo całe A4 (równo 297 mm). Po każdej stronie aplikacja czeka na oderwanie.

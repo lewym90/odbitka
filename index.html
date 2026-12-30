@@ -10,7 +10,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/180.png">
 <link rel="icon" href="icons/192.png">
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 <svg hidden>
@@ -37,7 +37,7 @@
         <button id="paste"><svg><use href="#i-paste"/></svg>Wklej</button>
       </div>
     </div>
-    <div id="paper" hidden><canvas id="view"></canvas><div id="marks"></div></div>
+    <div id="paper" hidden><canvas id="view"></canvas><div id="marks"></div><div id="tear" hidden><button></button></div></div>
     <button id="setup" class="round" aria-label="Ustawienia papieru"><svg><use href="#i-gear"/></svg></button>
     <button id="clear" class="round" aria-label="Zamknij dokument" hidden><svg><use href="#i-x"/></svg></button>
     <div id="toast" role="status"></div>
@@ -62,6 +62,6 @@
   <div id="cropPick"></div>
 </div>
 <dialog id="sheet"></dialog>
-<script type="module" src="app.js?v=2"></script>
+<script type="module" src="app.js?v=3"></script>
 </body>
 </html>

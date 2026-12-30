@@ -1,5 +1,5 @@
 // Obraz: czerń i biel, wykrywanie etykiet na kartce, wiersze dla głowicy.
-import { HEAD, ROW } from './printer.js?v=2';
+import { HEAD, ROW } from './printer.js?v=3';
 
 export function canvas(w, h) { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; }
 
@@ -51,10 +51,8 @@ export function bitsToCanvas(bits, w, h, cv = canvas(w, h)) {
   cv.getContext('2d').putImageData(im, 0, 0); return cv;
 }
 
-/** Układa kartkę w × h punktów na głowicy: left = gdzie leży lewa krawędź papieru, dy = przesunięcie w dół. */
-export function toHead(bits, w, h, left, dy = 0, trim = false) {
-  let rows = h;
-  if (trim) { let y = h - 1; while (y > 0 && !bits.subarray(y * w, y * w + w).includes(1)) y--; rows = Math.min(h, y + 1 + dy + 16); }
+/** Układa kartkę w × h punktów na głowicy: left = gdzie leży lewa krawędź papieru, dy = przesunięcie w dół, rows = długość wydruku. */
+export function toHead(bits, w, h, left, dy = 0, rows = h) {
   const out = new Uint8Array(Math.max(1, rows) * ROW);
   for (let y = 0; y < rows; y++) {
     const sy = y - dy; if (sy < 0 || sy >= h) continue;
@@ -62,6 +60,15 @@ export function toHead(bits, w, h, left, dy = 0, trim = false) {
       if (bits[sy * w + x]) { const X = x + left; out[y * ROW + (X >> 3)] |= 128 >> (X & 7); }
   }
   return out;
+}
+
+/** Pierwszy i ostatni wiersz, w którym coś jest. */
+export function inkRows(bits, w, h) {
+  let a = 0, b = h - 1; const ink = y => bits.subarray(y * w, y * w + w).includes(1);
+  while (a < h && !ink(a)) a++;
+  if (a === h) return null;
+  while (!ink(b)) b--;
+  return { top: a, end: b + 1 };
 }
 
 /** Szuka na stronie osobnych etykiet. Zwraca prostokąty 0..1, najlepszy pierwszy. */

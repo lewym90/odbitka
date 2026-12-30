@@ -37,8 +37,15 @@ try:
     pg.evaluate("window.__fault=0"); pg.click('[data-a=next]'); pg.wait_for_function("document.querySelector('dialog').open&&/2 z 3/.test(document.querySelector('dialog p').textContent)",timeout=60000); pg.evaluate("window.__fault=0"); pg.click('[data-a=next]'); ok(); print('kartki pojedynczo:',pg.evaluate("__log.jobs.length")-n); pg.evaluate("window.__single=0;window.__fault=0")
     # składanka: papier jest cały czas, więc bez pytania
     n=pg.evaluate("__log.jobs.length"); pg.evaluate("document.querySelector('#toast').textContent=''"); pg.click('#print'); ok(); print('ciagiem:',pg.evaluate("__log.jobs.length")-n)
-    # rolka: 3 kopie, tylko ostatnia ucieta + 2 cm
-    pg.click('#papers [data-k=a4r]'); pg.wait_for_timeout(1500); shot('s19_rolka'); n=pg.evaluate("__log.jobs.length"); pg.evaluate("document.querySelector('#toast').textContent=''"); pg.click('#print'); ok(); print('rolka wiersze:',pg.evaluate("n=>__log.jobs.slice(n).map(j=>[j.rows,j.media])",n)); print('komendy rolki',pg.evaluate("__log.cmds.slice(-6)"))
+    # rolka: za treścią 1..5 cm i całe A4, po każdej stronie oderwanie
+    pg.click('#papers [data-k=a4r]'); pg.wait_for_timeout(1500); shot('s19_rolka'); pg.click('#tear button'); pg.wait_for_timeout(300); shot('s20_rolkaust'); pg.click('dialog [data-a=x]')
+    def rolka(i,k):
+        n=pg.evaluate("__log.jobs.length"); pg.evaluate("document.querySelector('#toast').textContent=''"); pg.click('#print')
+        for j in range(k-1): pg.wait_for_function("t=>document.querySelector('dialog').open&&document.querySelector('dialog button').textContent===t",arg=f'Drukuj {j+2} z {k}',timeout=60000); (shot('s21_oderwij') if j==0 else None); pg.click('[data-a=next]')
+        ok(); print('rolka',i,pg.evaluate("n=>__log.jobs.slice(n).map(j=>{let a=0,b=j.rows-1;const f=y=>j.data.slice(y*206,y*206+206).some(x=>x);while(!f(a))a++;while(!f(b))b--;return {dlugosc_mm:j.rows/8,nad:a/8,pod_do_zabkow:(j.rows-1-b)/8-20}})",n))
+    rolka('2 cm x3',3); pg.click('#copies [data-d="-1"]'); pg.click('#copies [data-d="-1"]')
+    for g in (1,5): pg.click('#setup'); pg.click(f'[data-gap="{g}"]'); pg.click('dialog [data-a=x]'); rolka(f'{g} cm',1)
+    pg.click('#setup'); pg.click('[data-full="1"]'); pg.wait_for_timeout(200); pg.click('dialog [data-a=x]'); pg.wait_for_timeout(800); shot('s22_cale'); rolka('całe A4',1)
     pg.click('#papers [data-k=a4k]'); pg.wait_for_timeout(800)
     pg.click('#clear'); load(['test/foto.jpg','test/cztery.pdf','test/orlen.pdf']); pg.wait_for_timeout(800); shot('s14_wiele')
     pg.evaluate("window.__fault=4"); pg.click('#print'); pg.wait_for_timeout(1500); shot('s15_blad'); pg.evaluate("window.__fault=0")
