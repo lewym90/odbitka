@@ -10,14 +10,17 @@ const PAPERS = {
   sti: { w: 58, h: 43, name: 'Naklejki 58 × 43 mm', label: '58 × 43<small>naklejka</small>', margin: 1.5, feed: 'label' },
 };
 /**
- * Rolka A4. Ząbki są 2 cm za głowicą, więc po każdym oderwaniu te 2 cm wystają już przed głowicą
- * i stają się górnym marginesem następnej kartki. Długość kartki = wydrukowane wiersze + wysuw do ząbków.
+ * Rolka A4, zmierzone na drukarce 30.12.2026. Przed każdym drukiem drukarka sama cofa papier o 27 mm,
+ * więc druk zaczyna się 2,5 mm od oderwanej krawędzi, a ząbki są 29,5 mm za głowicą.
+ * Kartka = LEAD + wydrukowane wiersze (bez wysuwu do ząbków).
  */
-const teeth = () => 160 + Math.round((conf().tear || 0) * D);
+const LEAD = 20, TEETH = 236;
+const teeth = () => TEETH + Math.round((conf().tear || 0) * D);
 function rollCut(bits, w, h) {
-  const c = conf(), k = inkRows(bits, w, h) || { top: 0, end: 0 }, gap = c.gap * 10 * D;
-  if (c.full) { const skip = Math.min(k.top, teeth()); return { from: skip, rows: Math.max(k.end - skip, h - teeth() + Math.round((c.len || 0) * D)) }; }
-  return { from: k.top, rows: k.end - k.top + gap };
+  const c = conf(), k = inkRows(bits, w, h) || { top: 0, end: 0 }, first = Math.min(LEAD, k.top);
+  if (c.full) return { from: first, rows: Math.max(k.end - first, h - LEAD) + Math.round(c.fix * D) };
+  const from = Math.max(first, k.top - 60); // za treścią: górny margines najwyżej 1 cm
+  return { from, rows: k.end - from + c.gap * 10 * D };
 }
 const svg = n => `<svg><use href="#i-${n}"/></svg>`;
 const S = { paper: 'lab', pages: [], cur: 0, copies: 1, sel: null, panel: null, set: {} };
@@ -25,7 +28,7 @@ try { const s = JSON.parse(localStorage.odbitka || '{}'); S.set = s.set || {}; i
 const save = () => { try { localStorage.odbitka = JSON.stringify({ paper: S.paper, set: S.set }); } catch {} };
 const P = () => PAPERS[S.paper], page = () => S.pages[S.cur];
 const conf = (k = S.paper) => S.set[k] ||= { density: 2, left: null, dy: 0 };
-for (const d of [conf('a4r')]) { d.gap ??= 2; if (!d.v5) { d.v5 = true; d.full = true; } } // na start rolka daje równe A4
+for (const d of [conf('a4r')]) { d.gap ??= 2; d.fix ??= 0; if (!d.v5) { d.v5 = true; d.full = true; } } // na start rolka daje równe A4
 const printer = new Printer();
 let job = null;
 
@@ -412,21 +415,13 @@ async function calibrate() {
     c.left = v; save(); dlg.close(); toast('Zapisane. Druk będzie równo na papierze.');
   });
 }
-/** Dwie próbne kartki z rolki. Pierwsza bywa dłuższa, bo papier już wystaje, więc liczy się druga. */
+/** Długość poprawia się z pomiaru zwykłej kartki, bez drukowania prób. */
 function fixLength() {
-  sheet(`<h2>Popraw długość kartki</h2><ol><li>Drukarka wydrukuje kartkę próbną. Oderwij ją na ząbkach.</li><li>Potem wydrukuje drugą, z napisem „Zmierz mnie”. Też oderwij ją na ząbkach.</li><li>Zmierz drugą i wpisz jej długość.</li></ol><button class="btn main" data-a="go">Drukuj dwie próbne</button>`, async b => {
-    if (b?.dataset.a !== 'go') return; dlg.close(); if (!await link()) return;
-    const c = conf(), W = P().w * D, H = P().h * D, left = Math.round((c.left ?? (HEAD / D - P().w) / 2) * D);
-    const out = ['Tę wyrzuć', 'Zmierz mnie'].map(t => {
-      const cv = canvas(W, H), x = cv.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); x.fillStyle = '#000'; x.font = '700 120px Onest, sans-serif'; x.textAlign = 'center'; x.fillText(t, W / 2, 600);
-      const bits = toBits(cv, 'text'), k = rollCut(bits, W, H); return toHead(bits.subarray(k.from * W), W, H - k.from, left, 0, k.rows);
-    });
-    if (!await run(out, { feed: 'roll', density: c.density, tail: teeth() })) return;
-    sheet(`<h2>Ile centymetrów ma kartka „Zmierz mnie”?</h2><p>Mierz od góry do dołu, na przykład 27,5.</p><input type="text" inputmode="decimal" placeholder="cm"><button class="btn main" data-a="ok">Zapisz</button>`, b => {
-      if (b?.dataset.a !== 'ok') return; const i = dlg.querySelector('input'), v = parseFloat(i.value.replace(',', '.'));
-      if (!(v >= 15 && v <= 60)) return i.focus();
-      c.len = Math.min(150, Math.max(-150, (c.len || 0) + P().h - v * 10)); save(); dlg.close(); toast('Zapisane. Następna kartka wyjdzie na 29,7 cm.');
-    });
+  const c = conf();
+  sheet(`<h2>Ile centymetrów miała kartka?</h2><p>Zmierz ostatnią kartkę „Całe A4”, od góry do dołu. Nie bierz pierwszej z nowo włożonej rolki, bo ta zawsze wychodzi dłuższa.</p><input type="text" inputmode="decimal" placeholder="np. 28,5"><button class="btn main" data-a="ok">Zapisz</button>`, b => {
+    if (b?.dataset.a !== 'ok') return; const i = dlg.querySelector('input'), v = parseFloat(i.value.replace(',', '.'));
+    if (!(v >= 20 && v <= 40)) return i.focus();
+    c.fix = Math.min(80, Math.max(-80, c.fix + P().h - v * 10)); save(); dlg.close(); toast('Zapisane. Następna kartka wyjdzie na 29,7 cm.');
   });
 }
 function help() {

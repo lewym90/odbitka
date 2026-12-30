@@ -3,7 +3,7 @@
 
 export const HEAD = 1648;            // punktów w głowicy; szerszy obraz ZAWIESZA drukarkę
 export const ROW = HEAD / 8;         // 206 bajtów na wiersz
-export const FEED = { roll: 1, label: 2, sheet: 3 };
+export const FEED = { roll: 1, label: 3, sheet: 3 };
 const SHEET_FOOT = 16;               // dół arkusza zostaje pusty, żeby druk nie wszedł na następny
 const uuid = n => `0000${n}-0000-1000-8000-00805f9b34fb`;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
