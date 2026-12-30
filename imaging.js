@@ -1,5 +1,5 @@
 // Obraz: czerń i biel, wykrywanie etykiet na kartce, wiersze dla głowicy.
-import { HEAD, ROW } from './printer.js?v=4';
+import { HEAD, ROW } from './printer.js?v=5';
 
 export function canvas(w, h) { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; }
 

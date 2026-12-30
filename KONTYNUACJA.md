@@ -15,3 +15,4 @@
 ## Rolka A4
 - Ząbki do odrywania są 2 cm (160 wierszy) za głowicą. Ta liczba pochodzi z projektu fichero-desktop, na drukarce użytkownika jeszcze niezmierzona. Poprawka: ustawienia papieru, „Odrywanie dalej”.
 - Użytkownik wybiera: odrywanie 1–5 cm za treścią albo całe A4 (równo 297 mm). Po każdej stronie aplikacja czeka na oderwanie.
+- 30.12.2026: druk z iPhone'a działa. Dwie kartki z rolki wyszły 35,2 cm i 27 cm; nie wiadomo jeszcze, przy którym ustawieniu. Od wersji 5 rolka domyślnie daje całe A4, a długość poprawia się w ustawieniach („Kartka nie ma 29,7 cm? Popraw”).

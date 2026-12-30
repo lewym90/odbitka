@@ -1,5 +1,5 @@
-import { Printer, HEAD } from './printer.js?v=4';
-import { canvas, toBits, bitsToCanvas, toHead, inkRows, findLabels, rulerBits } from './imaging.js?v=4';
+import { Printer, HEAD } from './printer.js?v=5';
+import { canvas, toBits, bitsToCanvas, toHead, inkRows, findLabels, rulerBits } from './imaging.js?v=5';
 
 const $ = s => document.querySelector(s), D = 8; // 8 punktów na milimetr
 // Cztery papiery, które naprawdę są w użyciu. feed mówi drukarce, jak go prowadzić.
@@ -16,8 +16,8 @@ const PAPERS = {
 const teeth = () => 160 + Math.round((conf().tear || 0) * D);
 function rollCut(bits, w, h) {
   const c = conf(), k = inkRows(bits, w, h) || { top: 0, end: 0 }, gap = c.gap * 10 * D;
-  if (c.full) { const skip = Math.min(k.top, teeth()); return { from: skip, rows: Math.max(k.end - skip, h - teeth()), tear: h }; }
-  return { from: k.top, rows: k.end - k.top + gap, tear: k.end + gap };
+  if (c.full) { const skip = Math.min(k.top, teeth()); return { from: skip, rows: Math.max(k.end - skip, h - teeth() + Math.round((c.len || 0) * D)) }; }
+  return { from: k.top, rows: k.end - k.top + gap };
 }
 const svg = n => `<svg><use href="#i-${n}"/></svg>`;
 const S = { paper: 'lab', pages: [], cur: 0, copies: 1, sel: null, panel: null, set: {} };
@@ -25,7 +25,7 @@ try { const s = JSON.parse(localStorage.odbitka || '{}'); S.set = s.set || {}; i
 const save = () => { try { localStorage.odbitka = JSON.stringify({ paper: S.paper, set: S.set }); } catch {} };
 const P = () => PAPERS[S.paper], page = () => S.pages[S.cur];
 const conf = (k = S.paper) => S.set[k] ||= { density: 2, left: null, dy: 0 };
-for (const d of [conf('a4r')]) { d.full ??= false; d.gap ??= 2; }
+for (const d of [conf('a4r')]) { d.gap ??= 2; if (!d.v5) { d.v5 = true; d.full = true; } } // na start rolka daje równe A4
 const printer = new Printer();
 let job = null;
 
@@ -378,12 +378,13 @@ function openSetup(fix = false) {
   const step = (n, id, txt) => `<div class="row"><span>${n}</span><div class="step"><button data-st="${id}" data-d="-1" aria-label="${n}: mniej">−</button><output>${txt}</output><button data-st="${id}" data-d="1" aria-label="${n}: więcej">+</button></div></div>`;
   const roll = P().feed === 'roll', opt = (list, id, v) => `<div class="seg">${list.map(([k, t]) => `<button data-${id}="${k}" aria-pressed="${k == v}">${t}</button>`).join('')}</div>`;
   sheet(`<h2>${P().name}</h2>
-    ${roll ? `<div class="pickrow"><span>Gdzie odrywasz</span>${opt([[0, 'Za treścią'], [1, 'Całe A4']], 'full', c.full ? 1 : 0)}</div>
+    ${roll ? `<div class="pickrow"><span>Gdzie odrywasz</span>${opt([[1, 'Całe A4'], [0, 'Za treścią']], 'full', c.full ? 1 : 0)}</div>
     ${c.full ? '' : `<div class="pickrow"><span>Ile centymetrów za treścią</span>${opt([1, 2, 3, 4, 5].map(n => [n, n]), 'gap', c.gap)}</div>`}` : ''}
     <div class="pickrow"><span>Jak ciemno drukować</span><div class="seg">${[[1, 'Jaśniej'], [2, 'Normalnie'], [4, 'Ciemniej']].map(([k, t]) => `<button data-den="${k}" aria-pressed="${k === c.density}">${t}</button>`).join('')}</div></div>
     <details ${fix ? 'open' : ''}><summary>Druk nie trafia równo w papier</summary>
       ${step('Przesuń w prawo', 'left', mm(Math.round((left - mid) * 2) / 2))}${roll ? step('Odrywanie dalej', 'tear', mm(c.tear || 0)) : step('Przesuń w dół', 'dy', mm(c.dy))}
-      ${P().big ? '' : '<button class="btn" data-a="cal">Wydrukuj linijkę i wyrównaj</button>'}</details>`, b => {
+      ${P().big ? '' : '<button class="btn" data-a="cal">Wydrukuj linijkę i wyrównaj</button>'}</details>
+    ${roll && c.full ? '<button class="btn" data-a="len">Kartka nie ma 29,7 cm? Popraw</button>' : ''}`, b => {
     if (!b || b.dataset.a === 'x') return; const s = b.dataset, d = +s.d;
     if (s.den) c.density = +s.den;
     if (s.st === 'left') c.left = Math.min(HEAD / D - 10, Math.max(-10, left + d * .5));
@@ -392,6 +393,7 @@ function openSetup(fix = false) {
     if (s.gap) c.gap = +s.gap;
     if (s.st === 'tear') c.tear = Math.min(20, Math.max(-20, (c.tear || 0) + d));
     if (s.a === 'cal') return calibrate();
+    if (s.a === 'len') return fixLength();
     save(); openSetup(dlg.querySelector('details').open); if (P().feed === 'roll') draw();
   });
 }
@@ -408,6 +410,23 @@ async function calibrate() {
     if (b?.dataset.a !== 'ok') return; const v = parseFloat(dlg.querySelector('input').value.replace(',', '.'));
     if (!(v >= 0 && v <= 200)) return dlg.querySelector('input').focus();
     c.left = v; save(); dlg.close(); toast('Zapisane. Druk będzie równo na papierze.');
+  });
+}
+/** Dwie próbne kartki z rolki. Pierwsza bywa dłuższa, bo papier już wystaje, więc liczy się druga. */
+function fixLength() {
+  sheet(`<h2>Popraw długość kartki</h2><ol><li>Drukarka wydrukuje kartkę próbną. Oderwij ją na ząbkach.</li><li>Potem wydrukuje drugą, z napisem „Zmierz mnie”. Też oderwij ją na ząbkach.</li><li>Zmierz drugą i wpisz jej długość.</li></ol><button class="btn main" data-a="go">Drukuj dwie próbne</button>`, async b => {
+    if (b?.dataset.a !== 'go') return; dlg.close(); if (!await link()) return;
+    const c = conf(), W = P().w * D, H = P().h * D, left = Math.round((c.left ?? (HEAD / D - P().w) / 2) * D);
+    const out = ['Tę wyrzuć', 'Zmierz mnie'].map(t => {
+      const cv = canvas(W, H), x = cv.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); x.fillStyle = '#000'; x.font = '700 120px Onest, sans-serif'; x.textAlign = 'center'; x.fillText(t, W / 2, 600);
+      const bits = toBits(cv, 'text'), k = rollCut(bits, W, H); return toHead(bits.subarray(k.from * W), W, H - k.from, left, 0, k.rows);
+    });
+    if (!await run(out, { feed: 'roll', density: c.density, tail: teeth() })) return;
+    sheet(`<h2>Ile centymetrów ma kartka „Zmierz mnie”?</h2><p>Mierz od góry do dołu, na przykład 27,5.</p><input type="text" inputmode="decimal" placeholder="cm"><button class="btn main" data-a="ok">Zapisz</button>`, b => {
+      if (b?.dataset.a !== 'ok') return; const i = dlg.querySelector('input'), v = parseFloat(i.value.replace(',', '.'));
+      if (!(v >= 15 && v <= 60)) return i.focus();
+      c.len = Math.min(150, Math.max(-150, (c.len || 0) + P().h - v * 10)); save(); dlg.close(); toast('Zapisane. Następna kartka wyjdzie na 29,7 cm.');
+    });
   });
 }
 function help() {
