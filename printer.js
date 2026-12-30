@@ -140,7 +140,8 @@ export class Printer extends EventTarget {
 
   /**
    * pages: Uint8Array[] (po ROW bajtów na wiersz, 1 = czarny)
-   * opt: { feed: 'roll'|'label'|'sheet', density: 0..4, tail: wiersze wysuwu na rolce }
+   * opt: { feed: 'roll'|'label'|'sheet', density: 0..4, tail: wiersze wysuwu na rolce,
+   *        nextSheet(i, znowu): przy pojedynczych kartkach prosi o następną, false = koniec }
    */
   async print(pages, opt, onProgress = () => {}, signal) {
     if (this.busy) return false;
@@ -151,6 +152,9 @@ export class Printer extends EventTarget {
       if (f && f !== 'battery') throw new PrinterError(f);
       await this.#ask([0x10, 0xFF, 0x10, 0x00, Math.min(4, Math.max(0, opt.density))], 1500);
       for (let i = 0; i < pages.length; i++) {
+        // Kartki luzem: po każdej drukarka jest pusta. Składanka: papier jest, więc drukujemy dalej.
+        for (let again = false; i && opt.feed === 'sheet' && await this.refresh() === 'paper'; again = true)
+          if (!await opt.nextSheet?.(i, again)) return false;
         await this.#page(pages[i], opt, i === pages.length - 1, p => onProgress(i, p), signal);
         if (signal?.aborted) return false;
       }
@@ -184,7 +188,7 @@ export class Printer extends EventTarget {
     this.#replies = [];
     await this.#write(Uint8Array.of(0x10, 0xFF, 0xFE, 0x45));
     try { await this.#settle(); }
-    catch (e) { if (!(e.code === 'paper' && last && !roll)) throw e; } // ostatni arkusz wyszedł, dalej nic nie ma
+    catch (e) { if (!(e.code === 'paper' && (opt.feed === 'sheet' || last && !roll))) throw e; } // kartka wyszła cała, dalej nic nie ma
   }
   async #settle() {
     const end = Date.now() + 120000; let idle = 0;

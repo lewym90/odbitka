@@ -11,13 +11,13 @@ try:
     b=p.chromium.launch(executable_path='/usr/bin/google-chrome')
     ic=b.new_page(viewport={'width':512,'height':512}); ic.goto('file:///home/claude/odbitka/test/icon.html'); ic.screenshot(path='app/icons/512.png')
     for s in (180,192): Image.open('app/icons/512.png').convert('RGB').resize((s,s),Image.LANCZOS).save(f'app/icons/{s}.png')
-    cx=b.new_context(viewport={'width':440,'height':800},device_scale_factor=2,has_touch=True,is_mobile=True,service_workers='block'); cx.add_init_script(mock); pg=cx.new_page()
+    cx=b.new_context(viewport={'width':440,'height':800},device_scale_factor=2,has_touch=True,is_mobile=True,service_workers='block'); cx.add_init_script(mock+"\nif(!localStorage.odbitka)localStorage.odbitka=JSON.stringify({paper:'a4',set:{a4:{feed:'label',density:2,left:null,dy:0,tail:20,trim:true}}})"); pg=cx.new_page()
     pg.on('pageerror',lambda e:errs.append(str(e))); pg.on('console',lambda m:errs.append(m.text) if m.type=='error' else None)
     pg.goto('http://localhost:8123/'); pg.wait_for_timeout(500); shot=lambda n:pg.screenshot(path=f'test/out/{n}.png'); shot('s1_start')
     load=lambda f:(pg.set_input_files('#file',f),pg.wait_for_timeout(1800))
     load('test/orlen.pdf'); shot('s2_orlen')
     pg.click('#tools [data-t=crop]'); pg.wait_for_timeout(300); shot('s3_crop'); pg.click('#cropCancel')
-    pg.click('#print'); pg.wait_for_selector('dialog[open]'); shot('s4_papier'); pg.evaluate("window.__slow=6"); pg.click('[data-feed=label]'); pg.wait_for_timeout(2300); shot('s5_druk'); pg.evaluate("window.__slow=0")
+    pg.evaluate("window.__slow=6"); pg.click('#print'); pg.wait_for_timeout(2300); shot('s5_druk'); pg.evaluate("window.__slow=0")
     pg.wait_for_function("document.querySelector('#toast').textContent==='Wydrukowane'",timeout=60000); print('orlen',job(pg,'j_orlen')); print(pg.evaluate('__log.cmds')); 
     for f in ('bezramki','obrocona','a6','cztery'):
         pg.click('#clear'); load(f'test/{f}.pdf'); shot('s6_'+f); print(f, 'stron', pg.evaluate("document.querySelectorAll('.pg').length"))
@@ -27,9 +27,19 @@ try:
     pg.click('#tools [data-t=look]'); pg.wait_for_timeout(300); shot('s9_wyglad'); pg.click('[data-a=done]')
     pg.click('#clear'); pg.click('#papers [data-k=sti]'); pg.click('#write'); pg.fill('#panel textarea','Klucze\nul. Długa 7'); pg.wait_for_timeout(500); pg.click('[data-a=done]')
     pg.click('#tools [data-t=qr]'); pg.wait_for_timeout(300); pg.fill('#panel input','https://example.com'); pg.wait_for_timeout(600); shot('s10_naklejka'); pg.click('[data-a=del]')
-    pg.click('#print'); pg.click('[data-feed=roll]'); pg.wait_for_timeout(2500); print('sti',job(pg,'j_sti'))
-    pg.click('#papers [data-k=sti]'); pg.wait_for_timeout(200); shot('s11_ustaw'); pg.click('[data-a=cal]'); pg.wait_for_timeout(2500); print('ruler',job(pg,'j_linijka')); shot('s12_linijka'); pg.fill('dialog input','51'); pg.click('[data-a=ok]')
-    pg.click('#clear'); pg.click('#papers [data-k=a4]'); load('test/a4.pdf'); shot('s13_a4'); pg.click('#print'); pg.click('[data-feed=sheet]'); pg.wait_for_timeout(6000); print('a4',job(pg,'j_a4'))
+    pg.click('#print'); pg.wait_for_timeout(2500); print('sti',job(pg,'j_sti'))
+    pg.click('#setup'); pg.wait_for_timeout(200); shot('s11_ustaw'); pg.click('summary'); pg.click('[data-st=dy][data-d="1"]'); pg.wait_for_timeout(200); shot('s11b'); pg.click('[data-a=cal]'); pg.wait_for_timeout(2500); print('ruler',job(pg,'j_linijka')); shot('s12_linijka'); pg.fill('dialog input','51'); pg.click('[data-a=ok]')
+    pg.click('#clear'); pg.click('#papers [data-k=a4k]'); load('test/a4.pdf'); shot('s13_a4'); pg.click('#print'); pg.wait_for_timeout(6000); print('A4 kartka',job(pg,'j_a4'))
+    # trzy pojedyncze kartki, po każdej brak papieru
+    ok=lambda t='Wydrukowane':pg.wait_for_function("t=>document.querySelector('#toast').textContent===t",arg=t,timeout=90000)
+    n=pg.evaluate("__log.jobs.length"); pg.evaluate("window.__single=1"); pg.click('#copies [data-d="1"]'); pg.click('#copies [data-d="1"]'); pg.evaluate("document.querySelector('#toast').textContent=''"); pg.click('#print')
+    pg.wait_for_selector('[data-a=next]',timeout=60000); shot('s17_kartka'); pg.click('[data-a=next]'); pg.wait_for_function("/nie widzi/.test(document.querySelector('dialog').textContent)",timeout=9000); pg.wait_for_selector('dialog[open]'); shot('s18_niewidzi')
+    pg.evaluate("window.__fault=0"); pg.click('[data-a=next]'); pg.wait_for_function("document.querySelector('dialog').open&&/2 z 3/.test(document.querySelector('dialog p').textContent)",timeout=60000); pg.evaluate("window.__fault=0"); pg.click('[data-a=next]'); ok(); print('kartki pojedynczo:',pg.evaluate("__log.jobs.length")-n); pg.evaluate("window.__single=0;window.__fault=0")
+    # składanka: papier jest cały czas, więc bez pytania
+    n=pg.evaluate("__log.jobs.length"); pg.evaluate("document.querySelector('#toast').textContent=''"); pg.click('#print'); ok(); print('ciagiem:',pg.evaluate("__log.jobs.length")-n)
+    # rolka: 3 kopie, tylko ostatnia ucieta + 2 cm
+    pg.click('#papers [data-k=a4r]'); pg.wait_for_timeout(1500); shot('s19_rolka'); n=pg.evaluate("__log.jobs.length"); pg.evaluate("document.querySelector('#toast').textContent=''"); pg.click('#print'); ok(); print('rolka wiersze:',pg.evaluate("n=>__log.jobs.slice(n).map(j=>[j.rows,j.media])",n)); print('komendy rolki',pg.evaluate("__log.cmds.slice(-6)"))
+    pg.click('#papers [data-k=a4k]'); pg.wait_for_timeout(800)
     pg.click('#clear'); load(['test/foto.jpg','test/cztery.pdf','test/orlen.pdf']); pg.wait_for_timeout(800); shot('s14_wiele')
     pg.evaluate("window.__fault=4"); pg.click('#print'); pg.wait_for_timeout(1500); shot('s15_blad'); pg.evaluate("window.__fault=0")
     # przerwanie

@@ -24,7 +24,7 @@
       const len = { 0x40: 3, 0x50: 4, 0x20: 4, 0xFE: 4, 0x10: 5 }[buf[2]]; if (buf.length < 3 || buf.length < len) return;
       if (!len) { log.cmds.push('??? ' + hex(buf.slice(0, 6))); buf = []; return; }
       const c = buf.splice(0, len), h = hex(c); log.cmds.push(h);
-      const say = (b, t = 5) => setTimeout(() => send(c1, b), t), S = s => [...s].map(x => x.charCodeAt(0));
+      const say = (b, t = 5) => setTimeout(() => { if (b[0] === 0xFE && window.__single) window.__fault = 4; send(c1, b); }, t), S = s => [...s].map(x => x.charCodeAt(0));
       if (h === '10 ff 20 f0') say(S('FICHERO_6181')); if (h === '10 ff 50 f1') say([0, 83]); if (h === '10 ff 40') say([window.__fault || 0]);
       if (c[2] === 0x10) { if (c[3] === 3) media = c[4]; say(S('OK')); }
       if (h === '10 ff fe 01') say(S('OK')); if (h === '10 ff fe 45') media === 1 ? say([0xAA], 80) : say([0xFE, 2], 150);

@@ -1,23 +1,21 @@
-import { Printer, HEAD } from './printer.js';
-import { canvas, toBits, bitsToCanvas, toHead, findLabels, rulerBits } from './imaging.js';
+import { Printer, HEAD } from './printer.js?v=2';
+import { canvas, toBits, bitsToCanvas, toHead, findLabels, rulerBits } from './imaging.js?v=2';
 
 const $ = s => document.querySelector(s), D = 8; // 8 punktów na milimetr
+// Cztery papiery, które naprawdę są w użyciu. feed mówi drukarce, jak go prowadzić.
 const PAPERS = {
-  a4: { w: 210, h: 297, name: 'A4', size: 'A4', label: 'A4', margin: 0, feed: 'sheet' },
-  lab: { w: 100, h: 150, name: 'Etykieta 10 × 15 cm', size: '10 × 15 cm', label: '10 × 15<br>cm', margin: 2, feed: 'label' },
-  sti: { w: 58, h: 43, name: 'Naklejka 58 × 43 mm', size: '58 × 43 mm', label: '58 × 43<br>mm', margin: 1.5, feed: 'label' },
+  a4k: { w: 210, h: 297, name: 'A4, pojedyncze kartki', label: 'A4<small>kartka</small>', margin: 0, feed: 'sheet', big: true },
+  a4r: { w: 210, h: 297, name: 'A4 z rolki', label: 'A4<small>rolka</small>', margin: 0, feed: 'roll', big: true },
+  lab: { w: 100, h: 150, name: 'Naklejki 10 × 15 cm', label: '10 × 15<small>naklejka</small>', margin: 2, feed: 'label' },
+  sti: { w: 58, h: 43, name: 'Naklejki 58 × 43 mm', label: '58 × 43<small>naklejka</small>', margin: 1.5, feed: 'label' },
 };
-const FEEDS = {
-  label: ['Naklejki jedna za drugą', 'Z przerwami, na rolce albo składane'],
-  sheet: ['Osobne kartki albo składanka', 'Po wydruku wysuwa się do następnej kartki'],
-  roll: ['Ciągła rolka', 'Bez przerw i bez perforacji, odrywasz sam'],
-};
+const TAIL = 160; // rolka A4: 2 cm wysuwu, żeby oderwać kartkę za drukiem
 const svg = n => `<svg><use href="#i-${n}"/></svg>`;
 const S = { paper: 'lab', pages: [], cur: 0, copies: 1, sel: null, panel: null, set: {} };
 try { const s = JSON.parse(localStorage.odbitka || '{}'); S.set = s.set || {}; if (PAPERS[s.paper]) S.paper = s.paper; } catch {}
 const save = () => { try { localStorage.odbitka = JSON.stringify({ paper: S.paper, set: S.set }); } catch {} };
 const P = () => PAPERS[S.paper], page = () => S.pages[S.cur];
-const conf = (k = S.paper) => S.set[k] ||= { feed: null, density: 2, left: null, dy: 0, tail: 20, trim: true };
+const conf = (k = S.paper) => S.set[k] ||= { density: 2, left: null, dy: 0 };
 const printer = new Printer();
 let job = null;
 
@@ -81,7 +79,7 @@ function newPage(src, pdf = null) {
 }
 /** Kartka z kilkoma etykietami zamienia się w kilka osobnych. */
 function split(p) {
-  if (S.paper === 'a4' || !isSheet(p) || p.found.many.length < 2) return [p];
+  if (P().big || !isSheet(p) || p.found.many.length < 2) return [p];
   return p.found.many.map(b => { const c = { ...p, els: [], crop: b, manual: true, many: true, cut: true }; fitRot(c); return c; });
 }
 function isSheet(p) { // duża kartka, a nie gotowa etykieta A6 o tych samych proporcjach
@@ -93,7 +91,7 @@ function autoCrop(p) {
   if (!p.src || p.manual) return;
   const a = p.src.width / p.src.height, pa = P().w / P().h; p.cut = false; p.crop = FULL;
   const samePaper = near(a, pa) || near(a, 1 / pa), big = isSheet(p);
-  if (S.paper !== 'a4' && p.found.all) {
+  if (!P().big && p.found.all) {
     // Kartka A4 na małej naklejce: bierzemy samą etykietę. Inny obraz: tylko obcinamy puste brzegi.
     if (big || !samePaper) { p.crop = (big && p.found.boxes[0]) || p.found.all; p.cut = big && p.crop.w * p.crop.h < .8; }
   }
@@ -154,7 +152,7 @@ function drawEl(c, e, k) {
 let seq = 0, fineT;
 async function draw(fast) {
   const p = page(); if (!p) return;
-  const id = ++seq, k = fast ? (S.paper === 'a4' ? .4 : S.paper === 'lab' ? .7 : 1) : 1;
+  const id = ++seq, k = fast ? (P().big ? .4 : S.paper === 'lab' ? .7 : 1) : 1;
   const r = await compose(p, k); if (id !== seq || p !== page()) return;
   bitsToCanvas(r.bits, r.W, r.H, $('#view')); marks();
   if (fast) { clearTimeout(fineT); fineT = setTimeout(() => draw(), 180); } else thumb(p, $('#view'));
@@ -173,13 +171,13 @@ function thumb(p, cv) {
   const i = S.pages.indexOf(p), t = $(`#pages .pg[data-i="${i}"] canvas`); if (!t) return;
   t.height = 100; t.width = Math.max(1, 100 * cv.width / cv.height); t.getContext('2d').drawImage(cv, 0, 0, t.width, t.height);
 }
-async function thumbs() { for (const p of S.pages) if (p !== page()) { const r = await compose(p, S.paper === 'a4' ? .25 : .5); thumb(p, bitsToCanvas(r.bits, r.W, r.H)); } }
+async function thumbs() { for (const p of S.pages) if (p !== page()) { const r = await compose(p, P().big ? .25 : .5); thumb(p, bitsToCanvas(r.bits, r.W, r.H)); } }
 
 const TOOLS = [['crop', 'Wytnij'], ['rot', 'Obróć'], ['text', 'Tekst'], ['qr', 'Kod QR'], ['erase', 'Zamaż'], ['look', 'Wygląd']];
 function render() {
   const has = S.pages.length > 0, p = page();
-  $('#papers').innerHTML = Object.entries(PAPERS).map(([k, v]) => { const s = 40 / 297 * (k === 'a4' ? 1 : k === 'lab' ? 1.5 : 2.3); return `<button data-k="${k}" aria-pressed="${k === S.paper}" aria-label="${k === S.paper ? `${v.name}, ustawienia` : v.name}"><i style="width:${v.w * s}px;height:${v.h * s}px"></i><span>${v.label}</span>${k === S.paper ? svg('gear') : ''}</button>`; }).join('');
-  $('#empty').hidden = has; $('#paper').hidden = !has; $('#clear').hidden = !has || !!job;
+  $('#papers').innerHTML = Object.entries(PAPERS).map(([k, v]) => { const s = 34 / 297 * (v.big ? 1 : k === 'lab' ? 1.35 : 2.9); return `<button data-k="${k}" aria-pressed="${k === S.paper}" aria-label="${v.name}"><i class="${v.feed}" style="width:${v.w * s}px;height:${v.h * s}px"></i><span>${v.label}</span></button>`; }).join('');
+  $('#empty').hidden = has; $('#paper').hidden = !has; $('#clear').hidden = !has || !!job; $('#setup').hidden = !!job;
   $('#pages').hidden = S.pages.length < 2 || !!S.panel || !!job;
   $('#pages').innerHTML = S.pages.map((q, i) => `<div class="pg ${q.on ? '' : 'off'}" data-i="${i}" role="button" tabindex="0" aria-label="Strona ${i + 1}" aria-current="${i === S.cur}"><canvas></canvas><button class="tick" aria-label="${q.on ? 'Nie drukuj' : 'Drukuj'} strony ${i + 1}"></button></div>`).join('');
   $('#tools').hidden = !has || !!S.panel || !!job;
@@ -202,7 +200,7 @@ const seg = (id, opts, v) => `<div class="seg">${opts.map(([k, n]) => `<button d
 function renderPanel() {
   const el = $('#panel'), p = page(), e = S.sel; el.hidden = !S.panel || !!job; if (el.hidden) { el.innerHTML = ''; return; }
   const done = `<button class="btn main" data-a="done">Gotowe</button>`, del = `<button class="btn del" data-a="del">Usuń</button>`;
-  if (S.panel === 'look') el.innerHTML = seg('mode', [['auto', 'Automat'], ['text', 'Tekst'], ['photo', 'Zdjęcie']], p.mode) + slider('Czerń', 'dark', -5, 5, 1, p.dark) + (p.src ? slider('Wielkość', 'zoom', .3, 2.5, .01, p.zoom) : '') + `<div class="end"><button class="btn" data-a="reset">Przywróć</button>${done}</div>`;
+  if (S.panel === 'look') el.innerHTML = seg('mode', [['auto', 'Automat'], ['text', 'Same napisy'], ['photo', 'Zdjęcie']], p.mode) + slider('Czerń', 'dark', -5, 5, 1, p.dark) + (p.src ? slider('Wielkość', 'zoom', .3, 2.5, .01, p.zoom) : '') + `<div class="end"><button class="btn" data-a="reset">Przywróć</button>${done}</div>`;
   if (S.panel === 'text') el.innerHTML = `<textarea rows="2" placeholder="Wpisz tekst">${esc(e.txt)}</textarea>` + slider('Wielkość', 'size', 16, Math.round(P().w * D / 4), 1, e.size) + `<div class="end">${del}<button class="btn" data-a="bold" aria-pressed="${e.bold}">${e.bold ? 'Cieńszy' : 'Pogrub'}</button>${done}</div>`;
   if (S.panel === 'qr') el.innerHTML = `<input type="text" inputmode="url" autocapitalize="off" placeholder="Wklej link albo tekst do kodu" value="${esc(e.txt)}">` + slider('Wielkość', 'size', 80, Math.round(Math.min(P().w, P().h) * D), 4, e.size) + `<div class="end">${del}${done}</div>`;
   if (S.panel === 'erase') el.innerHTML = `<div>Przesuń białe pole na to, co ma zniknąć. Kropką zmienisz jego wielkość.</div><div class="end">${del}${done}</div>`;
@@ -309,7 +307,7 @@ $('#cropOk').onclick = () => { const p = page(); p.crop = cr.r; p.manual = true;
 // ---------- wybór papieru, stron, kopii ----------
 $('#papers').onclick = e => {
   const k = e.target.closest('button')?.dataset.k; if (!k || job) return;
-  if (k === S.paper) return openSetup();
+  if (k === S.paper) return;
   const o = P(); S.paper = k; save();
   for (const p of S.pages) {
     const fx = P().w / o.w, fy = P().h / o.h, f = Math.min(fx, fy);
@@ -318,6 +316,7 @@ $('#papers').onclick = e => {
   }
   render();
 };
+$('#setup').onclick = () => openSetup();
 $('#pages').onclick = e => {
   const n = e.target.closest('.pg'); if (!n) return; const i = +n.dataset.i;
   if (e.target.closest('.tick')) S.pages[i].on = !S.pages[i].on; else S.cur = i;
@@ -350,35 +349,31 @@ function sheet(html, onclick, onclose) {
   dlg.onclick = e => { if (e.target === dlg || e.target.closest('[data-a=x]')) return dlg.close(); onclick?.(e.target.closest('button'), e); };
   dlg.onclose = () => onclose?.(); if (!dlg.open) dlg.showModal();
 }
-const feedChoice = v => `<div class="choice">${Object.entries(FEEDS).map(([k, [a, b]]) => `<button data-feed="${k}" aria-pressed="${k === v}">${a}<small>${b}</small></button>`).join('')}</div>`;
-/** Przed pierwszym wydrukiem na danym rozmiarze: jedno pytanie o papier. */
-const askFeed = () => new Promise(res => {
-  let v = null;
-  sheet(`<h2>Jaki masz papier ${P().size}?</h2>${feedChoice(null)}`, b => { if (b?.dataset.feed) { v = conf().feed = b.dataset.feed; save(); dlg.close(); } }, () => res(v));
-});
-function openSetup() {
-  const c = conf(), mm = v => `${v > 0 ? '+' : ''}${String(v).replace('.', ',')} mm`;
-  const step = (n, id, txt) => `<div class="row"><span>${n}</span><div class="step"><button data-st="${id}" data-d="-1" aria-label="Mniej">−</button><output>${txt}</output><button data-st="${id}" data-d="1" aria-label="Więcej">+</button></div></div>`;
-  const left = c.left ?? (HEAD / D - P().w) / 2;
-  sheet(`<h2>${P().name}</h2>${feedChoice(c.feed)}<hr>${step('Moc druku', 'density', `${c.density + 1} z 5`)}
-    ${step('Przesuń w prawo', 'left', mm(Math.round((left - (HEAD / D - P().w) / 2) * 2) / 2))}${step('Przesuń w dół', 'dy', mm(c.dy))}
-    ${c.feed === 'roll' ? step('Wysuń po wydruku', 'tail', `${c.tail} mm`) + `<div class="row"><span>Ucinaj pusty dół strony</span><div class="seg" style="flex:none;width:130px"><button data-trim="1" aria-pressed="${c.trim}">Tak</button><button data-trim="" aria-pressed="${!c.trim}">Nie</button></div></div>` : ''}
-    ${S.paper === 'a4' ? '' : `<hr><button class="btn main" data-a="cal">Wyrównaj do papieru</button>`}`, b => {
-    if (!b) return; const s = b.dataset, d = +s.d;
-    if (s.feed) c.feed = s.feed;
-    if (s.st === 'density') c.density = Math.min(4, Math.max(0, c.density + d));
+function openSetup(fix = false) {
+  const c = conf(), mid = (HEAD / D - P().w) / 2, left = c.left ?? mid, mm = v => `${v > 0 ? '+' : ''}${String(v).replace('.', ',')} mm`;
+  const step = (n, id, txt) => `<div class="row"><span>${n}</span><div class="step"><button data-st="${id}" data-d="-1" aria-label="${n}: mniej">−</button><output>${txt}</output><button data-st="${id}" data-d="1" aria-label="${n}: więcej">+</button></div></div>`;
+  sheet(`<h2>${P().name}</h2>
+    <div class="pickrow"><span>Jak ciemno drukować</span><div class="seg">${[[1, 'Jaśniej'], [2, 'Normalnie'], [4, 'Ciemniej']].map(([k, t]) => `<button data-den="${k}" aria-pressed="${k === c.density}">${t}</button>`).join('')}</div></div>
+    <details ${fix ? 'open' : ''}><summary>Druk nie trafia równo w papier</summary>
+      ${step('Przesuń w prawo', 'left', mm(Math.round((left - mid) * 2) / 2))}${step('Przesuń w dół', 'dy', mm(c.dy))}
+      ${P().big ? '' : '<button class="btn" data-a="cal">Wydrukuj linijkę i wyrównaj</button>'}</details>`, b => {
+    if (!b || b.dataset.a === 'x') return; const s = b.dataset, d = +s.d;
+    if (s.den) c.density = +s.den;
     if (s.st === 'left') c.left = Math.min(HEAD / D - 10, Math.max(-10, left + d * .5));
     if (s.st === 'dy') c.dy = Math.min(30, Math.max(-30, c.dy + d * .5));
-    if (s.st === 'tail') c.tail = Math.min(60, Math.max(0, c.tail + d * 5));
-    if ('trim' in s) c.trim = !!s.trim;
     if (s.a === 'cal') return calibrate();
-    save(); openSetup();
+    save(); openSetup(dlg.querySelector('details').open);
   });
 }
+/** Pojedyncze kartki: po każdej drukarka jest pusta, więc czekamy na następną. */
+const askSheet = (i, n, again) => new Promise(res => {
+  let go = false;
+  sheet(`<h2>Włóż następną kartkę</h2><p>${again ? 'Drukarka jeszcze jej nie widzi. Wsuń kartkę głębiej, aż ją złapie.' : `Wydrukowane ${i} z ${n}.`}</p><button class="btn main" data-a="next">Drukuj ${i + 1} z ${n}</button>`, b => { if (b?.dataset.a === 'next') { go = true; dlg.close(); } }, () => res(go));
+});
 async function calibrate() {
-  dlg.close(); if (!await ready()) return;
+  dlg.close(); if (!await link()) return;
   const c = conf(), rows = Math.min(P().h * D, 344);
-  if (!await run([rulerBits(rows)], { feed: c.feed, density: c.density, tail: c.tail * D })) return;
+  if (!await run([rulerBits(rows)], { feed: P().feed, density: c.density, tail: TAIL })) return;
   sheet(`<h2>Jaka liczba wyszła przy lewej krawędzi papieru?</h2><p>Na wydruku jest linijka. Odczytaj milimetr, od którego zaczyna się papier.</p><input type="number" inputmode="decimal" step="0.5" min="0" max="200" placeholder="np. 53"><button class="btn main" data-a="ok">Zapisz</button>`, b => {
     if (b?.dataset.a !== 'ok') return; const v = parseFloat(dlg.querySelector('input').value.replace(',', '.'));
     if (!(v >= 0 && v <= 200)) return dlg.querySelector('input').focus();
@@ -414,7 +409,6 @@ async function link() {
   catch (e) { if (e.name !== 'NotFoundError' && e.name !== 'AbortError') toast(e.code ? e.message : 'Nie udało się połączyć. Włącz drukarkę, zamknij aplikację Fichero i spróbuj ponownie.', true); return false; }
   finally { S.linking = false; renderPrinter(); }
 }
-const ready = async () => await link() && (conf().feed || await askFeed());
 async function run(pages, opt) {
   const stop = new AbortController(); let lock; job = { i: 0, n: pages.length, stop };
   navigator.wakeLock?.request('screen').then(l => lock = l, () => {});
@@ -422,7 +416,7 @@ async function run(pages, opt) {
   const paper = $('#paper'), show = f => paper.style.transform = `translateY(${(1 - f) * ($('#stage').clientHeight / 2 + paper.clientHeight / 2)}px)`;
   try {
     if (S.pages.length) show(0);
-    const ok = await printer.print(pages, opt, (i, f) => { if (job.i !== i) { job.i = i; renderPrinter(); } show(f); }, stop.signal);
+    const ok = await printer.print(pages, { ...opt, nextSheet: (i, again) => askSheet(i, pages.length, again) }, (i, f) => { if (job.i !== i) { job.i = i; renderPrinter(); } show(f); }, stop.signal);
     toast(ok ? 'Wydrukowane' : 'Wydruk przerwany'); return ok;
   } catch (e) { console.error(e); toast(e.code ? e.message : 'Wydruk się nie udał. Spróbuj ponownie.', true); return false; }
   finally { job = null; paper.style.transform = ''; lock?.release?.(); render(); }
@@ -430,14 +424,16 @@ async function run(pages, opt) {
 $('#print').onclick = async () => {
   if (job) { job.stop.abort(); return renderPrinter(); }
   if (S.panel) closePanel();
-  if (!await ready()) return;
+  if (!await link()) return;
   const c = conf(), left = Math.round((c.left ?? (HEAD / D - P().w) / 2) * D), out = [];
-  for (const p of S.pages.filter(p => p.on)) {
+  const list = S.pages.filter(p => p.on);
+  for (const p of list) {
     const r = await compose(p); if (p !== page()) p.hi = null;
-    const h = toHead(r.bits, r.W, r.H, left, Math.round(c.dy * D), c.feed === 'roll' && c.trim);
+    const head = trim => toHead(r.bits, r.W, r.H, left, Math.round(c.dy * D), trim), h = head(false);
     for (let i = 0; i < S.copies; i++) out.push(h);
+    if (P().feed === 'roll' && p === list.at(-1)) out[out.length - 1] = head(true); // rolka kończy się tam, gdzie treść
   }
-  await run(out, { feed: c.feed, density: c.density, tail: c.tail * D });
+  await run(out, { feed: P().feed, density: c.density, tail: TAIL });
 };
 $('#link').onclick = () => { if (job) return; if (!printer.connected) return link(); sheet(`<h2>Drukarka ${esc(printer.name.replace(/_BLE$/, '').replace('_', ' '))}</h2><p>${printer.charging ? 'Ładuje się' : 'Pracuje na baterii'}${printer.battery ? `, ${printer.battery}%` : ''}</p><button class="btn" data-a="off">Rozłącz</button>`, b => { if (b?.dataset.a === 'off') { printer.disconnect(); dlg.close(); } }); };
 printer.addEventListener('change', renderPrinter);

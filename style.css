@@ -12,9 +12,10 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
 #app{height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;padding-top:env(safe-area-inset-top)}
 
 /* rozmiary: ikona kartki w prawdziwych proporcjach */
-#papers{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:8px 12px 4px}
-#papers button{position:relative;display:flex;align-items:center;justify-content:center;gap:8px;height:60px;border-radius:14px;color:var(--soft);text-align:left;line-height:1.15;font-size:15px}
-#papers svg{width:20px;height:20px;color:var(--soft);margin-right:-4px}
+#papers{display:grid;grid-template-columns:repeat(4,1fr);gap:2px;padding:8px 8px 4px}
+#papers button{display:flex;align-items:center;justify-content:center;gap:7px;height:58px;border-radius:14px;color:var(--soft);text-align:left;line-height:1.15;font-size:15px}
+#papers small{display:block;font-size:13px;font-weight:500}
+#papers .roll{border-top-width:6px;border-bottom-style:dashed}
 #papers i{flex:none;display:block;background:var(--paper);border:1.5px solid currentColor;border-radius:2px}
 #papers [aria-pressed=true]{background:var(--shell);color:var(--ink);font-weight:650}
 #papers [aria-pressed=true] i{border-color:var(--heat);background:#e6ebff}
@@ -40,6 +41,7 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
 .el b::after{content:"";position:absolute;inset:11px;border-radius:50%;background:var(--heat);border:2.5px solid #fff}
 .el.sel b{display:block}
 .round{position:absolute;top:8px;right:12px;width:44px;height:44px;border-radius:50%;background:var(--shell);display:grid;place-items:center}
+#setup{right:auto;left:12px}
 #toast{position:absolute;left:12px;right:12px;bottom:10px;margin:auto;width:fit-content;max-width:94%;padding:11px 16px;border-radius:12px;background:var(--ink);color:#fff;font-size:15px;text-align:center;opacity:0;pointer-events:none;transition:opacity .2s}
 #toast.on{opacity:1}#toast.bad{background:var(--bad)}
 
@@ -115,6 +117,13 @@ dialog::backdrop{background:#16202a80}
 .step button{width:46px;height:44px;border-radius:11px;background:#eaf0f3;font-size:22px}
 .step output{min-width:78px;text-align:center;font-weight:600}
 .in .row>span{width:auto;flex:1}
+.pickrow{display:grid;gap:8px}.pickrow>span{font-weight:600}
+.pickrow .seg{background:#dfe7eb}.pickrow .seg button{height:46px;font-size:16px}
+details{border-top:1px solid var(--desk);padding-top:6px}
+summary{padding:12px 0;font-weight:600;cursor:pointer}
+details .row{margin-bottom:8px}
+#papers span{white-space:nowrap}
+details .btn{width:100%;margin-top:8px}
 .in hr{border:0;border-top:1px solid var(--desk);margin:0;width:100%}
 
 @media (min-width:860px){
@@ -128,7 +137,7 @@ dialog::backdrop{background:#16202a80}
   #pages{flex-wrap:wrap}
   #printer{grid-area:3/2;margin:0 24px 24px;border-radius:22px;padding:14px 16px}
   dialog{margin:auto;border-radius:22px}
-  .round{top:16px;right:16px}
+  .round{top:16px;right:16px}#setup{left:16px}
 }
 @media (max-height:640px){#papers button{height:50px}#pages .pg{height:48px}#pages canvas{height:40px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
