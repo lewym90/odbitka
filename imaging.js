@@ -1,5 +1,5 @@
 // Obraz: czerń i biel, wykrywanie etykiet na kartce, wiersze dla głowicy.
-import { HEAD, ROW } from './printer.js?v=8';
+import { HEAD, ROW } from './printer.js?v=9';
 
 export function canvas(w, h) { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; }
 
@@ -9,6 +9,11 @@ function gray(cv) {
   for (let i = 0, j = 0; j < g.length; i += 4, j++) g[j] = (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8;
   return g;
 }
+
+const BAYER = Array.from({ length: 64 }, (_, i) => {
+  let v = 0; for (let b = 0, x = i & 7, y = i >> 3; b < 3; b++) v = v * 4 + (((x >> b & 1) ^ (y >> b & 1)) * 2 + (y >> b & 1));
+  return (v + .5) * 4;
+});
 
 /** 1 = czarny punkt. mode: auto (tekst ostry, zdjęcia rastrowane), text, photo. dark: -5..5 */
 export function toBits(cv, mode = 'auto', dark = 0) {
@@ -29,17 +34,12 @@ export function toBits(cv, mode = 'auto', dark = 0) {
       }
     }
   }
-  const sh = -dark * 14; let e0 = new Float32Array(w + 2), e1 = new Float32Array(w + 2);
+  // Zdjęcia: stały wzór 8 × 8. Pakuje się pięć razy lepiej niż rozpraszanie, więc papier nie czeka na dane.
+  const sh = -dark * 14;
   for (let y = 0; y < h; y++) {
-    const r = y * w, pb = (y >> 4) * bw;
-    for (let x = 0; x < w; x++) {
-      if (photo && photo[pb + (x >> 4)]) {
-        const v = g[r + x], old = (v > 250 ? 255 : v < 6 ? 0 : v + sh) + e0[x + 1], on = old < 128 ? 1 : 0, err = old - (on ? 0 : 255);
-        out[r + x] = on;
-        e0[x + 2] += err * .4375; e1[x] += err * .1875; e1[x + 1] += err * .3125; e1[x + 2] += err * .0625;
-      } else out[r + x] = g[r + x] < thr ? 1 : 0;
-    }
-    [e0, e1] = [e1, e0]; e1.fill(0);
+    const r = y * w, pb = (y >> 4) * bw, m = (y & 7) * 8;
+    for (let x = 0; x < w; x++)
+      out[r + x] = photo && photo[pb + (x >> 4)] ? (g[r + x] < 6 || g[r + x] <= 250 && g[r + x] + sh < BAYER[m + (x & 7)] ? 1 : 0) : g[r + x] < thr ? 1 : 0;
   }
   return out;
 }

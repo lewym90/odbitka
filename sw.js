@@ -1,5 +1,5 @@
-const V = 'odbitka-8';
-const CORE = ['./', 'style.css', 'app.js', 'printer.js', 'imaging.js', 'manifest.webmanifest', 'icons/192.png', 'vendor/pdf.min.js', 'vendor/pdf.worker.min.js', 'vendor/qrcode.js', 'vendor/onest-latin-wght-normal.woff2', 'vendor/onest-latin-ext-wght-normal.woff2'];
+const V = 'odbitka-9';
+const CORE = ['./', 'style.css', 'app.js', 'printer.js', 'imaging.js', 'manifest.webmanifest', 'icons/192.png', 'vendor/pdf.min.js', 'vendor/pdf.worker.min.js', 'vendor/qrcode.js', 'vendor/pako_deflate.min.js', 'vendor/onest-latin-wght-normal.woff2', 'vendor/onest-latin-ext-wght-normal.woff2'];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(CORE.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('odbitka-') && x !== V).map(x => caches.delete(x)))).then(() => clients.claim())));
 self.addEventListener('fetch', e => {

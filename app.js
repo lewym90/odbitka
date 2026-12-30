@@ -1,10 +1,10 @@
-import { Printer, HEAD } from './printer.js?v=8';
-import { canvas, toBits, bitsToCanvas, toHead, inkRows, findLabels, rulerBits } from './imaging.js?v=8';
+import { Printer, HEAD } from './printer.js?v=9';
+import { canvas, toBits, bitsToCanvas, toHead, inkRows, findLabels, rulerBits } from './imaging.js?v=9';
 
 const $ = s => document.querySelector(s), D = 8; // 8 punktów na milimetr
 // Cztery papiery, które naprawdę są w użyciu. feed mówi drukarce, jak go prowadzić.
 const PAPERS = {
-  a4k: { w: 210, h: 297, name: 'A4, pojedyncze kartki', label: 'A4<small>kartka</small>', margin: 0, feed: 'sheet', big: true },
+  a4k: { w: 210, h: 297, name: 'A4 składany', label: 'A4<small>składany</small>', margin: 0, feed: 'sheet', big: true },
   a4r: { w: 210, h: 297, name: 'A4 z rolki', label: 'A4<small>rolka</small>', margin: 0, feed: 'roll', big: true },
   lab: { w: 100, h: 150, name: 'Naklejki 10 × 15 cm', label: '10 × 15<small>naklejka</small>', margin: 2, feed: 'label' },
   sti: { w: 58, h: 43, name: 'Naklejki 58 × 43 mm', label: '58 × 43<small>naklejka</small>', margin: 1.5, feed: 'label' },
@@ -428,6 +428,7 @@ async function testStrip() {
   }
   for (let mm = 0; mm <= W / D; mm++) x.fillRect(mm * D, 24 * D, 2, mm % 10 === 0 ? 40 : 18); // w poprzek: czy druk jest na środku
   x.font = '600 34px Onest, sans-serif'; x.fillText(P().name, 420, 5 * D);
+  if (printer.last) { x.font = '500 26px Onest, sans-serif'; x.fillText(`poprzednio ${printer.last.kb.toFixed(1)} KB w ${printer.last.s.toFixed(1)} s`.replaceAll(".", ","), 420, 9 * D); } // czy dane nadążają
   const bits = toBits(cv, 'text');
   if (await run([toHead(bits, W, H, leftEdge())], { feed: P().feed, density: 2, tail: roll ? extra() : 0 }) && roll) S.flush = true;
 }

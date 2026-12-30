@@ -1,6 +1,8 @@
 // Sterownik Fichero A4 6181 przez Web Bluetooth.
 // Protokół: github.com/gueritta/fichero-protocol-re, github.com/Dilaaw/fichero-desktop (MIT).
 
+import './vendor/pako_deflate.min.js';
+
 export const HEAD = 1648;            // punktów w głowicy; szerszy obraz ZAWIESZA drukarkę
 export const ROW = HEAD / 8;         // 206 bajtów na wiersz
 export const FEED = { roll: 1, label: 3, sheet: 3 };
@@ -25,7 +27,7 @@ const faultFrame = b => b.length === 2 && b[0] === 0xFF
   ? (b[1] & 2 ? 'cover' : b[1] & 4 ? 'paper' : b[1] & 1 ? 'hot' : b[1] & 8 ? 'battery' : null) : null;
 
 export class Printer extends EventTarget {
-  connected = false; busy = false; battery = null; charging = false; name = '';
+  connected = false; busy = false; battery = null; charging = false; name = ''; last = null;
   #dev; #tx; #credits = 0; #gated = false; #packet = 20; #max = 180;
   #replies = []; #landed = false; #wake = new Set(); #fault = null;
 
@@ -175,17 +177,16 @@ export class Printer extends EventTarget {
     let rows = bits.length / ROW;
     if (!roll) rows = Math.max(1, rows - SHEET_FOOT);
     const tail = roll ? opt.tail : 0, total = Math.min(65535, rows + tail);
-    const data = new Uint8Array(8 + total * ROW);
-    data.set([0x1D, 0x76, 0x30, 0, ROW & 255, ROW >> 8, total & 255, total >> 8]);
-    data.set(bits.subarray(0, Math.min(rows, total) * ROW), 8);
+    const raster = new Uint8Array(total * ROW);
+    raster.set(bits.subarray(0, Math.min(rows, total) * ROW));
+    const data = pack(raster, total), t0 = performance.now();
     this.#replies = []; this.#landed = false; this.#fault = null;
     for (let off = 0; off < data.length;) {
       const n = Math.min(this.#packet, this.#max) * 8;
-      // Drukarka czeka na wszystkie zapowiedziane wiersze, więc po przerwaniu dostaje puste.
-      if (signal?.aborted && off > 0) data.fill(0, off);
       await this.#write(data.subarray(off, off + n), 60000);
-      off += n; onProgress(Math.min(1, off / data.length));
+      off += n; onProgress(Math.min(1, off / data.length)); // przerwanie działa od następnej strony, bo ucięty obraz zawiesza drukarkę
     }
+    this.last = { kb: data.length / 1024, s: (performance.now() - t0) / 1000 };
     if (!roll) await this.#write(Uint8Array.of(0x1D, 0x0C));
     this.#replies = [];
     await this.#write(Uint8Array.of(0x10, 0xFF, 0xFE, 0x45));
@@ -207,5 +208,14 @@ export class Printer extends EventTarget {
     }
     throw new PrinterError('silent');
   }
+}
+/**
+ * Obraz spakowany jak w aplikacji producenta: 1F 10, liczby od starszego bajtu, zlib z oknem 4 KB.
+ * Bez pakowania strona ma 474 KB, dane docierają wolniej, niż jedzie papier, i wydruk się rozciąga.
+ */
+export function pack(raster, rows) {
+  const z = globalThis.pako.deflate(raster, { level: 6, windowBits: 12 }), n = z.length, out = new Uint8Array(10 + n);
+  out.set([0x1F, 0x10, ROW >> 8, ROW & 255, rows >> 8, rows & 255, n >>> 24, n >> 16 & 255, n >> 8 & 255, n & 255]);
+  out.set(z, 10); return out;
 }
 const text = b => new TextDecoder().decode(b).trim();
