@@ -20,3 +20,4 @@
 - Kartka: początek druku względem krawędzi niezmierzony, też do sprawdzenia podziałką.
 - Za treścią: górny margines najwyżej 1 cm, 1–5 cm za treścią.
 - Blade cienie pod literami na pierwszej kartce: przyczyna nieznana.
+- Marginesy sprawdzone dla dokumentów z 10 mm i 3 mm: zgodne z plikiem (`LEAD` to tylko miejsce startu głowicy, nie margines). Treść bliżej niż 2–3 mm od krawędzi: aplikacja pyta, czy zmniejszyć o 3%, czy uciąć.

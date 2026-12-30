@@ -1,5 +1,5 @@
-import { Printer, HEAD } from './printer.js?v=6';
-import { canvas, toBits, bitsToCanvas, toHead, inkRows, findLabels, rulerBits } from './imaging.js?v=6';
+import { Printer, HEAD } from './printer.js?v=7';
+import { canvas, toBits, bitsToCanvas, toHead, inkRows, findLabels, rulerBits } from './imaging.js?v=7';
 
 const $ = s => document.querySelector(s), D = 8; // 8 punktów na milimetr
 // Cztery papiery, które naprawdę są w użyciu. feed mówi drukarce, jak go prowadzić.
@@ -430,6 +430,14 @@ async function testStrip() {
   const bits = toBits(cv, 'text');
   if (await run([toHead(bits, W, H, leftEdge())], { feed: P().feed, density: 2, tail: roll ? extra() : 0 }) && roll) S.flush = true;
 }
+function nearEdge({ bits, W, H }) {
+  const t = Math.floor(LEAD / 2) - 1, l = 7, ink = (x0, x1, y0, y1) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (bits[y * W + x]) return true; return false; };
+  return ink(0, W, 0, t) || ink(0, W, H - 7, H) || ink(0, l, 0, H) || ink(W - l, W, 0, H);
+}
+const askEdge = () => new Promise(res => {
+  let a = null;
+  sheet(`<h2>Treść sięga samej krawędzi</h2><p>Drukarka nie drukuje na skrajnych 2–3 mm papieru, więc ten kawałek zostanie ucięty.</p><button class="btn main" data-e="fit">Zmniejsz o 3%, żeby się zmieściło</button><button class="btn" data-e="cut">Drukuj w tej wielkości</button>`, b => { if (b?.dataset.e) { a = b.dataset.e; dlg.close(); } }, () => res(a));
+});
 const leftEdge = () => Math.round((conf().left ?? (HEAD / D - P().w) / 2) * D);
 /** Rolka: przed pierwszym drukiem papier musi być oderwany na ząbkach, potem aplikacja sama tego pilnuje. */
 const flush = () => S.flush || P().feed !== 'roll' ? true : new Promise(res => {
@@ -484,6 +492,10 @@ $('#print').onclick = async () => {
   if (job) { job.stop.abort(); return renderPrinter(); }
   if (S.panel) closePanel();
   if (!await link()) return;
+  if (P().big) { // przy samej krawędzi drukarka fizycznie nie drukuje: mówimy o tym, zamiast po cichu uciąć
+    const tight = []; for (const p of S.pages.filter(p => p.on)) if (nearEdge(await compose(p, .5))) tight.push(p);
+    if (tight.length) { const a = await askEdge(); if (!a) return; if (a === 'fit') { for (const p of tight) p.zoom = Math.min(p.zoom, .97); draw(); } }
+  }
   if (!await flush()) return;
   const c = conf(), left = leftEdge(), out = [];
   const list = S.pages.filter(p => p.on);

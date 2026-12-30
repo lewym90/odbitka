@@ -51,9 +51,9 @@ try:
     pg.click('#papers [data-k=a4k]'); pg.wait_for_timeout(600); pg.click('#setup'); pg.evaluate("document.querySelector('#toast').textContent=''"); pg.click('[data-a=strip]'); ok(); print('podzialka kartka',job(pg,'j_pas2')); pg.click('#papers [data-k=a4r]'); pg.wait_for_timeout(600)
     pg.click('#papers [data-k=a4k]'); pg.wait_for_timeout(800)
     pg.click('#clear'); load(['test/foto.jpg','test/cztery.pdf','test/orlen.pdf']); pg.wait_for_timeout(800); shot('s14_wiele')
-    pg.evaluate("window.__fault=4"); pg.click('#print'); pg.wait_for_timeout(1500); shot('s15_blad'); pg.evaluate("window.__fault=0")
+    pg.evaluate("window.__fault=4"); pg.click('#print'); pg.click('[data-e=cut]'); pg.wait_for_timeout(1500); shot('s15_blad'); pg.evaluate("window.__fault=0")
     # przerwanie
-    n=pg.evaluate("__log.jobs.length"); pg.evaluate("window.__slow=4"); pg.click('#print'); pg.wait_for_timeout(1500); pg.click('#print'); pg.evaluate("window.__slow=0"); pg.wait_for_function("document.querySelector('#toast').textContent==='Wydruk przerwany'",timeout=60000); print('przerwany, kartek:',pg.evaluate("__log.jobs.length")-n)
+    n=pg.evaluate("__log.jobs.length"); pg.evaluate("window.__slow=4"); pg.click('#print'); pg.click('[data-e=cut]'); pg.wait_for_timeout(1500); pg.click('#print'); pg.evaluate("window.__slow=0"); pg.wait_for_function("document.querySelector('#toast').textContent==='Wydruk przerwany'",timeout=60000); print('przerwany, kartek:',pg.evaluate("__log.jobs.length")-n)
     print('over/noCredit',pg.evaluate('[__log.over,__log.noCredit]'), 'nieznane', pg.evaluate("__log.cmds.filter(c=>c.startsWith('?'))"))
     print('szer. strony ok', pg.evaluate("document.documentElement.scrollWidth<=innerWidth"))
     d=b.new_context(viewport={'width':1916,'height':1010},service_workers='block'); d.add_init_script(mock); pg=d.new_page(); pg.on('pageerror',lambda e:errs.append(str(e))); pg.goto('http://localhost:8123/'); pg.set_input_files('#file','test/orlen.pdf'); pg.wait_for_timeout(2000); pg.screenshot(path='test/out/d1.png')
